@@ -2,6 +2,43 @@ import AppKit
 import SwiftUI
 import WebKit
 
+/// Provider hosts that the browser feed treats as downloadable video links on aggregator pages
+/// (rentry.co/OnlyFan420 and friends). Kept in one place so the Swift navigation/resolution
+/// checks and the injected JavaScript all agree. Mirrors the hosts handled by the LuluStream,
+/// DoodStream, and Vidara extractors plus the rotating aliases that appear on the feed pages.
+///
+/// Previously each of these lists was hard-coded separately, so any provider host that was not
+/// in the (short) list fell through to WebKit's default context menu instead of the LustreStudio
+/// one — e.g. the `lplaygo.com`, `streamcash.to`, and `luluvido.com` links on OnlyFan420.
+enum FeedProviderHosts {
+    static let all: [String] = [
+        // LuluStream
+        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "tnmr.org",
+        // Vidara
+        "vidara.so",
+        // DoodStream + Playmogo and their rotating aliases
+        "doodstream.com", "doodstream.org", "dood.wf", "dood.pm", "dood.to", "dood.ws",
+        "dood.one", "dood.watch", "dood.la", "dood.sh",
+        "vide0.net", "dooodster.com", "playmogo.com", "ds2play.com",
+        // Additional aggregator providers
+        "lplaygo.com", "streamcash.to"
+    ]
+
+    static func matches(_ host: String) -> Bool {
+        all.contains(host.lowercased().replacingOccurrences(of: "www.", with: ""))
+    }
+
+    /// JS array literal for `[...].includes(host)` checks.
+    static var javascriptArray: String {
+        "[" + all.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
+    }
+
+    /// Comma-joined `a[href*="host"]` CSS selector fragment for `querySelectorAll`.
+    static var javascriptAnchorSelector: String {
+        all.map { "a[href*=\"\($0)\"]" }.joined(separator: ", ")
+    }
+}
+
 enum FeedBrowserSite: CaseIterable {
     case allPornStream
     case eporner
@@ -101,23 +138,8 @@ enum FeedBrowserSite: CaseIterable {
         case .pornHub:
             return host == "pornhub.com" || host.hasSuffix(".pornhub.com")
         case .rentry:
-            return host == "rentry.co" || host.hasSuffix(".rentry.co") || Self.rentryProviderHosts.contains(Self.normalizedHost(host))
+            return host == "rentry.co" || host.hasSuffix(".rentry.co") || FeedProviderHosts.matches(host)
         }
-    }
-
-    private static let rentryProviderHosts: Set<String> = [
-        "luluvid.com",
-        "luluvdo.com",
-        "lulustream.com",
-        "vidara.so",
-        "playmogo.com",
-        "doodstream.com",
-        "dood.wf",
-        "vide0.net"
-    ]
-
-    private static func normalizedHost(_ host: String) -> String {
-        host.lowercased().replacingOccurrences(of: "www.", with: "")
     }
 }
 
@@ -169,26 +191,11 @@ enum FeedBrowserContextResolver {
             return true
         }
 
-        if rentryProviderHosts.contains(normalizedHost(host)) {
+        if FeedProviderHosts.matches(host) {
             return true
         }
 
         return false
-    }
-
-    private static let rentryProviderHosts: Set<String> = [
-        "luluvid.com",
-        "luluvdo.com",
-        "lulustream.com",
-        "vidara.so",
-        "playmogo.com",
-        "doodstream.com",
-        "dood.wf",
-        "vide0.net"
-    ]
-
-    private static func normalizedHost(_ host: String) -> String {
-        host.lowercased().replacingOccurrences(of: "www.", with: "")
     }
 }
 
@@ -510,7 +517,7 @@ enum PornHubBrowserFeedMapper {
         guard let url = URL(string: raw),
               let host = url.host?.lowercased() else { return nil }
         let normalizedHost = host.replacingOccurrences(of: "www.", with: "")
-        guard rentryProviderHosts.contains(normalizedHost) else { return nil }
+        guard FeedProviderHosts.matches(normalizedHost) else { return nil }
         let last = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         if !last.isEmpty {
             return "\(normalizedHost):\(last)".lowercased()
@@ -521,17 +528,6 @@ enum PornHubBrowserFeedMapper {
         }
         return raw.lowercased()
     }
-
-    private static let rentryProviderHosts: Set<String> = [
-        "luluvid.com",
-        "luluvdo.com",
-        "lulustream.com",
-        "vidara.so",
-        "playmogo.com",
-        "doodstream.com",
-        "dood.wf",
-        "vide0.net"
-    ]
 
     private static func firstCapture(pattern: String, in value: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
@@ -699,7 +695,7 @@ final class PornHubBrowserViewModel: ObservableObject {
       const text = value => (value || "").replace(/\\s+/g, " ").trim();
       const out = [];
       const seen = new Set();
-      document.querySelectorAll('a[href*="view_video.php"][href*="viewkey="], a[href*="/view_video.php?viewkey="], a[href*="/hdporn/"], a[href*="/post/"], a[href*="/video-"], a[href*="luluvid.com"], a[href*="luluvdo.com"], a[href*="lulustream.com"], a[href*="vidara.so"], a[href*="playmogo.com"], a[href*="doodstream.com"], a[href*="dood.wf"]').forEach(anchor => {
+      document.querySelectorAll('a[href*="view_video.php"][href*="viewkey="], a[href*="/view_video.php?viewkey="], a[href*="/hdporn/"], a[href*="/post/"], a[href*="/video-"], \(FeedProviderHosts.javascriptAnchorSelector)').forEach(anchor => {
         const url = abs(anchor.getAttribute("href"));
         if (!url || seen.has(url)) return;
         seen.add(url);
@@ -960,7 +956,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         const key = viewkey(value);
         return downloadedURLs.has(normalized) || (key && downloadedViewkeys.has(key));
       };
-      const selectors = 'a[href*="view_video.php"][href*="viewkey="], a[href*="/hdporn/"], a[href*="/post/"], a[href*="/video-"], a[href*="luluvid.com"], a[href*="luluvdo.com"], a[href*="lulustream.com"], a[href*="vidara.so"], a[href*="playmogo.com"], a[href*="doodstream.com"], a[href*="dood.wf"]';
+      const selectors = 'a[href*="view_video.php"][href*="viewkey="], a[href*="/hdporn/"], a[href*="/post/"], a[href*="/video-"], \(FeedProviderHosts.javascriptAnchorSelector)';
       let observer;
       let scheduled = false;
       const decorate = () => {
@@ -1052,7 +1048,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             ((host === "eporner.com" || host.endsWith(".eporner.com")) && path.includes("/video-")) ||
             ((host === "hqporner.com" || host.endsWith(".hqporner.com")) && path.includes("/hdporn/")) ||
             ((host === "pornhub.com" || host.endsWith(".pornhub.com")) && href.includes("view_video.php") && href.includes("viewkey=")) ||
-            ["luluvid.com", "luluvdo.com", "lulustream.com", "vidara.so", "playmogo.com", "doodstream.com", "dood.wf"].includes(host.replace(/^www\\./, ""));
+            \(FeedProviderHosts.javascriptArray).includes(host.replace(/^www\\./, ""));
         } catch (_) {
           return false;
         }
@@ -1380,14 +1376,8 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             panel.contentView = NSHostingView(rootView: FeedLinkExtractionPanel(
                 model: model,
                 accent: accent,
-                download: { [weak self] provider, quality in
-                    self?.queueExtractedQuality(item: item, provider: provider, quality: quality)
-                },
-                verify: { [weak self] in
-                    self?.linkExtractionPanel?.close()
-                    self?.linkExtractionPanel = nil
-                    guard let sourceURL = URL(string: item.url) else { return }
-                    self?.performExtract((sourceURL, item.title))
+                download: { [weak self] quality in
+                    self?.queueExtractedQuality(item: item, quality: quality)
                 }
             ))
             linkExtractionPanel = panel
@@ -1395,12 +1385,27 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             model.start()
         }
 
-        private func queueExtractedQuality(item: FeedItem, provider: String, quality: LustreAgentQuality) {
+        private func queueExtractedQuality(item: FeedItem, quality: VideoQualityChoice) {
             let context = DownloadJobContext(megaRemotePath: "")
+            let provider = LustreAgentProvider.identifier(for: item.url)
+            let mediaKind: LustreAgentMediaKind
+            switch quality.kind {
+            case .direct: mediaKind = .direct
+            case .hlsManifest: mediaKind = .hls
+            case .pageUrl: mediaKind = .ytDlp
+            }
             let selector = LustreAgentQualitySelector(
                 provider: provider,
-                mediaKind: quality.mediaKind,
+                mediaKind: mediaKind,
                 formatSelector: quality.formatSelector
+            )
+            let assisted = LustreAgentAssistedResolution.loopback(
+                mediaURLString: quality.url,
+                headers: quality.headers,
+                isHLS: quality.kind == .hlsManifest,
+                title: item.title,
+                resolutionMethod: quality.resolutionMethod,
+                provider: provider
             )
             _ = DownloadJobRunner.shared.queue(
                 sourcePageURL: item.url,
@@ -1408,7 +1413,8 @@ struct PornHubBrowserWebView: NSViewRepresentable {
                 title: item.title,
                 target: .local,
                 context: context,
-                selector: selector
+                selector: selector,
+                assistedResolution: assisted
             )
             ToastQueue.shared.success("\(quality.label) added to Downloads.")
         }
@@ -1454,8 +1460,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
 private final class FeedLinkExtractionModel: ObservableObject {
     enum State {
         case loading
-        case resolved(LustreAgentResolution)
-        case verificationRequired
+        case resolved(VideoResultPresentation)
         case failed(String)
     }
 
@@ -1472,19 +1477,18 @@ private final class FeedLinkExtractionModel: ObservableObject {
         started = true
         Task {
             do {
-                guard let url = URL(string: item.url) else {
-                    throw LustreAgentClientError.server("The source URL is invalid.")
-                }
-                let result = try await LustreAgentController.shared.preview(url: url)
-                if result.resolutionState == "verificationRequired" {
-                    state = .verificationRequired
-                } else if let resolution = result.resolution, !resolution.qualities.isEmpty {
-                    state = .resolved(resolution)
-                    if item.url.isPornHubVideoPage {
-                        Task { @MainActor in PornHubProfileActionsRunner.shared.likeAndFavorite(item.url) }
-                    }
-                } else {
+                let source = try await ExtractionCoordinator.extract(from: item.url)
+                let presentation = VideoResultPresentation(
+                    result: ExtractResult(url: item.url, source: source, error: nil),
+                    fallbackThumbnailURL: item.thumbnailURL
+                )
+                guard !presentation.qualities.isEmpty else {
                     state = .failed("No downloadable links were found.")
+                    return
+                }
+                state = .resolved(presentation)
+                if item.url.isPornHubVideoPage {
+                    Task { @MainActor in PornHubProfileActionsRunner.shared.likeAndFavorite(item.url) }
                 }
             } catch {
                 state = .failed(error.localizedDescription)
@@ -1496,8 +1500,7 @@ private final class FeedLinkExtractionModel: ObservableObject {
 private struct FeedLinkExtractionPanel: View {
     @ObservedObject var model: FeedLinkExtractionModel
     let accent: Color
-    let download: (String, LustreAgentQuality) -> Void
-    let verify: () -> Void
+    let download: (VideoQualityChoice) -> Void
     @State private var temporaryMediaURLs: [String: URL] = [:]
     @State private var resolvingQualityKeys = Set<String>()
     @State private var resolutionErrors: [String: String] = [:]
@@ -1526,34 +1529,23 @@ private struct FeedLinkExtractionPanel: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
                 .frame(maxWidth: CGFloat.infinity, maxHeight: CGFloat.infinity)
-            case .resolved(let resolution):
+            case .resolved(let presentation):
                 HStack {
-                    Label(resolution.provider, systemImage: "checkmark.circle.fill")
+                    Label(presentation.siteName, systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Theme.success)
                     Spacer()
-                    Text("\(resolution.qualities.count) qualities")
+                    Text("\(presentation.qualities.count) qualities")
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
                 }
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        ForEach(Array(resolution.qualities.enumerated()), id: \.offset) { _, quality in
-                            qualityRow(provider: resolution.provider, quality: quality)
+                        ForEach(Array(presentation.qualities.enumerated()), id: \.offset) { _, quality in
+                            qualityRow(quality: quality)
                         }
                     }
                 }
-            case .verificationRequired:
-                ContentUnavailableView {
-                    Label("Browser verification required", systemImage: "person.badge.key.fill")
-                } description: {
-                    Text("This provider needs LustreStudio’s browser-assisted verification before it can reveal a media URL.")
-                } actions: {
-                    Button("Open verification", action: verify)
-                        .buttonStyle(.borderedProminent)
-                        .tint(accent)
-                }
-                .frame(maxWidth: CGFloat.infinity, maxHeight: CGFloat.infinity)
             case .failed(let message):
                 ContentUnavailableView("Extraction failed", systemImage: "exclamationmark.triangle.fill", description: Text(message))
                     .frame(maxWidth: CGFloat.infinity, maxHeight: CGFloat.infinity)
@@ -1570,17 +1562,18 @@ private struct FeedLinkExtractionPanel: View {
         )
     }
 
-    private func qualityRow(provider: String, quality: LustreAgentQuality) -> some View {
-        let key = qualityKey(provider: provider, quality: quality)
-        let isDeferred = quality.mediaKind.rawValue == "yt-dlp"
+    private func qualityRow(quality: VideoQualityChoice) -> some View {
+        let key = qualityKey(quality: quality)
+        let isDeferred = quality.kind == .pageUrl
         let temporaryURL = temporaryMediaURLs[key]
+        let mediaURLString = temporaryURL?.absoluteString ?? quality.url
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(quality.label)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Theme.textPrimary)
-                Text(quality.mediaKind.rawValue.uppercased())
+                Text(qualityKindLabel(quality.kind))
                     .font(.system(size: 9, weight: .black))
                     .foregroundStyle(accent)
                     .padding(.horizontal, 6)
@@ -1599,20 +1592,21 @@ private struct FeedLinkExtractionPanel: View {
                     }
                     .disabled(resolvingQualityKeys.contains(key))
                 } else {
-                    let mediaURL = temporaryURL ?? quality.url
                     Button {
-                        ClipboardManager.copy(mediaURL.absoluteString)
+                        ClipboardManager.copy(mediaURLString)
                     } label: {
                         Label("Copy URL", systemImage: "doc.on.doc")
                     }
-                    Button {
-                        NSWorkspace.shared.open(mediaURL)
-                    } label: {
-                        Label("Open", systemImage: "safari")
+                    if let mediaURL = URL(string: mediaURLString) {
+                        Button {
+                            NSWorkspace.shared.open(mediaURL)
+                        } label: {
+                            Label("Open", systemImage: "safari")
+                        }
                     }
                 }
                 Button {
-                    download(provider, quality)
+                    download(quality)
                 } label: {
                     Label("Download", systemImage: "arrow.down.circle.fill")
                 }
@@ -1625,7 +1619,7 @@ private struct FeedLinkExtractionPanel: View {
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text((temporaryURL ?? quality.url).absoluteString)
+                Text(mediaURLString)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(Theme.textSecondary)
                     .textSelection(.enabled)
@@ -1644,11 +1638,19 @@ private struct FeedLinkExtractionPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(accent.opacity(0.22), lineWidth: 0.6))
     }
 
-    private func qualityKey(provider: String, quality: LustreAgentQuality) -> String {
-        "\(provider)|\(quality.label)|\(quality.formatSelector ?? quality.url.absoluteString)"
+    private func qualityKindLabel(_ kind: VideoSource.Kind) -> String {
+        switch kind {
+        case .direct: return "MP4"
+        case .hlsManifest: return "HLS"
+        case .pageUrl: return "YT-DLP"
+        }
     }
 
-    private func resolveTemporaryURL(for quality: LustreAgentQuality, key: String) {
+    private func qualityKey(quality: VideoQualityChoice) -> String {
+        "\(quality.label)|\(quality.formatSelector ?? quality.url)"
+    }
+
+    private func resolveTemporaryURL(for quality: VideoQualityChoice, key: String) {
         guard let sourcePageURL = URL(string: model.item.url),
               let formatSelector = quality.formatSelector else {
             resolutionErrors[key] = "This quality does not include a deferred format selector."
@@ -1908,4 +1910,74 @@ final class PornHubProfileActionsRunner: NSObject, WKNavigationDelegate {
       );
       const liked = active(like) || ["1", "up", "like", "liked"].includes(String(widget?.currentVote ?? widget?.userVote ?? "").toLowerCase());
       const favorited = Number(widget?.isFavourite) === 1 || active(favorite);
-      const responses = window._
+      const responses = window.__lustrePornHubActionResponses || [];
+      const statusFor = matcher => {
+        const matches = responses.filter(entry => matcher(entry.path));
+        return matches.length ? matches[matches.length - 1].status : undefined;
+      };
+      const likeHTTP = statusFor(path => path.includes("/api/v1/video/rate"));
+      const favoriteHTTP = statusFor(path => path.endsWith("/video/favourite"));
+      return JSON.stringify({
+        loggedIn,
+        liked: liked || active(like),
+        favorited: favorited || active(favorite),
+        likeHTTP,
+        favoriteHTTP
+      });
+    })()
+    """#
+}
+
+struct PornHubBrowserLoadingOverlay: View {
+    let progress: Double
+    let accent: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.performanceProfile) private var performanceProfile
+
+    private var allowsMotion: Bool {
+        !reduceMotion && performanceProfile.allowsLoadingAnimation
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.black.opacity(0.28))
+                    Capsule()
+                        .fill(accent.opacity(0.72))
+                        .frame(width: max(36, proxy.size.width * max(0.08, min(progress, 1))))
+                        .shadow(color: accent.opacity(allowsMotion ? 0.22 : 0), radius: 5)
+                }
+            }
+            .frame(width: 180, height: 4)
+
+            Text("Loading")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.black.opacity(0.54), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(accent.opacity(0.22), lineWidth: 0.7))
+        .opacity(allowsMotion ? 0.92 : 0.78)
+        .transition(allowsMotion ? .opacity.combined(with: .scale(scale: 0.985)) : .opacity)
+        .allowsHitTesting(false)
+    }
+}
+
+private final class PornHubContextMenuWebView: WKWebView {
+    func contextMenuAnchorPoint(clientX: Double, clientY: Double) -> NSPoint {
+        let x = min(max(CGFloat(clientX), bounds.minX), bounds.maxX)
+        let rawY = CGFloat(clientY)
+        let y = isFlipped
+            ? min(max(rawY, bounds.minY), bounds.maxY)
+            : min(max(bounds.height - rawY, bounds.minY), bounds.maxY)
+        return NSPoint(x: x, y: y)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        nil
+    }
+}

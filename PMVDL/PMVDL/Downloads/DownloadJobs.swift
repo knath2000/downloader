@@ -155,7 +155,8 @@ final class DownloadJobRunner {
         title: String,
         target: CloudTarget,
         context: DownloadJobContext,
-        selector: LustreAgentQualitySelector? = nil
+        selector: LustreAgentQualitySelector? = nil,
+        assistedResolution: LustreAgentAssistedResolution? = nil
     ) -> UUID {
         precondition(target.isSupported, "Unsupported download destination")
         let payload = DownloadRetryPayload(
@@ -181,6 +182,7 @@ final class DownloadJobRunner {
                 title: title,
                 preferredQualityLabel: preferredQualityLabel,
                 target: target,
+                assistedResolution: assistedResolution,
                 selector: selector
             )
         }
@@ -378,21 +380,14 @@ final class DownloadJobRunner {
             mediaKind: resolution.mediaKind == .hls ? .hls : (resolution.mediaKind == .ytDlp ? .ytDlp : .direct),
             formatSelector: resolution.formatSelector ?? selectedQuality?.formatSelector
         )
-        let assisted: LustreAgentAssistedResolution?
-        if (selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod ?? "")
-            .localizedCaseInsensitiveContains("WebView") {
-            assisted = URL(string: resolution.finalUrl).map {
-                LustreAgentAssistedResolution(
-                    mediaURL: $0,
-                    headers: resolution.headers ?? [:],
-                    mediaKind: resolution.mediaKind == .hls ? .hls : .direct,
-                    title: resolution.title,
-                    resolutionMethod: selectedQuality?.resolutionMethod ?? "LustreStudio browser assistance"
-                )
-            }
-        } else {
-            assisted = nil
-        }
+        let assisted = LustreAgentAssistedResolution.loopback(
+            mediaURLString: resolution.finalUrl,
+            headers: resolution.headers,
+            isHLS: resolution.mediaKind == .hls,
+            title: resolution.title,
+            resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod,
+            provider: agentProvider(for: resolution)
+        )
         DownloadQueue.shared.addAgentOwned(
             id: id,
             url: resolution.result.url,
@@ -423,18 +418,9 @@ final class DownloadJobRunner {
         ]
         .compactMap { $0?.lowercased() }
         .joined(separator: " ")
-        if identity.contains("pmvhaven") { return "pmvhaven" }
-        if identity.contains("allpornstream") { return "allPornStream" }
-        if identity.contains("hqporner") { return "hqporner" }
-        if identity.contains("dood") || identity.contains("playmogo") || identity.contains("vide0") { return "doodStream" }
-        if identity.contains("mydaddy") { return "myDaddy" }
-        if identity.contains("mixdrop") || identity.contains("m1xdrop") { return "mixDrop" }
-        if identity.contains("streamtape") { return "streamTape" }
-        if identity.contains("lulustream") { return "luluStream" }
-        if identity.contains("vidara") { return "vidara" }
-        if identity.contains("pornhub") { return "pornhub" }
-        if resolution.mediaKind == .ytDlp { return "yt-dlp" }
-        return "direct"
+        let provider = LustreAgentProvider.identifier(for: identity)
+        if provider == "direct", resolution.mediaKind == .ytDlp { return "yt-dlp" }
+        return provider
     }
 
     private func enqueueExisting(

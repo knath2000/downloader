@@ -245,6 +245,7 @@ struct HomeView: View {
         let title: String?
         let displayName: String
         let uploadFileName: String
+        let assistedResolution: LustreAgentAssistedResolution?
     }
 
     private struct BatchSignature: Equatable {
@@ -259,11 +260,19 @@ struct HomeView: View {
 
     private func preferredBatchTarget(for source: VideoSource) -> VideoSource.Quality? {
         if let mp4 = source.mp4 {
+            // Prefer the matching quality so we keep its real label (e.g. "1080p Full HD")
+            // and headers; the Agent matches downloads by label.
+            if let match = source.hls.first(where: { $0.url == mp4 }) { return match }
             return VideoSource.Quality(label: "Video", url: mp4, kind: .direct, headers: source.headers)
         }
-        // Fall back to a deferred yt-dlp source (`.pageUrl`) when there is no
-        // concrete direct/HLS quality, so yt-dlp-backed pages are batchable.
-        return source.hls.first { $0.kind != .pageUrl } ?? source.hls.first
+        // Prefer a progressive MP4 quality before an HLS variant. Portrait videos expose
+        // HLS renditions whose tall-side height (e.g. "1920p"/"1924p") sorts above every
+        // progressive MP4, and the Agent's PornHub resolver only offers progressive MP4
+        // labels, so an HLS label would fail to match. Fall back to a deferred `.pageUrl`
+        // source last, so yt-dlp-backed pages remain batchable.
+        return source.hls.first { $0.kind == .direct }
+            ?? source.hls.first { $0.kind != .pageUrl }
+            ?? source.hls.first
     }
 
     private func batchJobs(excludingExistingQueueItems: Bool) -> [BatchDownloadJob] {
@@ -286,13 +295,22 @@ struct HomeView: View {
                 }
             }
             let title = source.title
+            let assisted = LustreAgentAssistedResolution.loopback(
+                mediaURLString: target.url,
+                headers: target.headers ?? source.headers,
+                isHLS: target.kind == .hlsManifest,
+                title: title,
+                resolutionMethod: target.resolutionMethod ?? source.resolutionMethod,
+                provider: LustreAgentProvider.identifier(for: result.url)
+            )
             return BatchDownloadJob(
                 url: target.url,
                 sourcePageURL: result.url,
                 qualityLabel: target.label,
                 title: title,
                 displayName: title ?? fileName(of: target.url),
-                uploadFileName: VideoFileNaming.mp4FileName(title: title, fallback: fileName(of: target.url))
+                uploadFileName: VideoFileNaming.mp4FileName(title: title, fallback: fileName(of: target.url)),
+                assistedResolution: assisted
             )
         }
     }
@@ -1217,7 +1235,8 @@ struct HomeView: View {
                     preferredQualityLabel: job.qualityLabel,
                     title: job.title ?? job.displayName,
                     target: selectedTarget,
-                    context: context
+                    context: context,
+                    assistedResolution: job.assistedResolution
                 )
                 await MainActor.run {
                     if var submission = activeBatchSubmission, submission.signature == signature {
@@ -1233,12 +1252,21 @@ struct HomeView: View {
         guard let result = results.first(where: {
             $0.source?.mp4 == quality.url || $0.source?.hls.contains(where: { $0.url == quality.url }) == true
         }), let source = result.source else { return }
+        let assisted = LustreAgentAssistedResolution.loopback(
+            mediaURLString: quality.url,
+            headers: quality.headers,
+            isHLS: quality.kind == .hlsManifest,
+            title: source.title,
+            resolutionMethod: quality.resolutionMethod,
+            provider: LustreAgentProvider.identifier(for: result.url)
+        )
         DownloadJobRunner.shared.queue(
             sourcePageURL: result.url,
             preferredQualityLabel: quality.label,
             title: source.title ?? displayName(for: quality.url),
             target: target,
-            context: downloadJobContext
+            context: downloadJobContext,
+            assistedResolution: assisted
         )
     }
 

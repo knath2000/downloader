@@ -1,4 +1,28 @@
-# Latest Session - 2026-08-17 Agent-Owned Downloads, Titles, ETAs, and Queue Priority
+# Latest Session - 2026-11-22 PornHub Portrait-HLS "Quality Not Available" Fix
+
+See `docs/SESSION_2026_11_22_PORNHUB_PORTRAIT_HLS_RESOLUTION_FIX.md` for why some PornHub downloads failed with "The requested quality was not available after resolving the source page" (portrait videos expose HLS renditions labelled by their tall-side height, e.g. "1924p HLS", which the Agent's PornHub resolver can never match because it only emits progressive MP4 `ytDlp` qualities), the app-side `assistedResolution` handoff for PornHub HLS, and the batch-quality preference fix.
+
+# Previous Session - 2026-11-20 Agent Crash on Cancel/Pause (readChunk race)
+
+See `docs/SESSION_2026_11_20_AGENT_READCHUNK_CRASH_FIX.md` for why PornHub downloads looked stuck at "Materializing media" (the agent crashed with SIGABRT in `StreamingProcessRunner.readChunk` when `closeReads()` closed a `FileHandle` mid-read, restarting the agent and requeuing jobs), the fix, the regression test, and the redeploy.
+
+# Previous Session - 2026-11-20 yt-dlp Progress Stream Fix (Agent)
+
+See `docs/SESSION_2026_11_20_YTDLP_PROGRESS_STREAM_FIX.md` for why PornHub/yt-dlp downloads showed only "Materializing media" with no percentage (the agent parsed yt-dlp progress from stderr, but yt-dlp writes it to stdout), the `StreamingProcessRunner` fix, new agent tests, and the rebuild/redeploy steps.
+
+# Previous Session - 2026-11-20 StreamCash and lplaygo Extractors
+
+See `docs/SESSION_2026_11_20_STREAMCASH_LPLAYGO_EXTRACTORS.md` for the new `StreamCashExtractor` (`window.__PCr` base64 player config → `cdn.streamcash.to` HLS), `lplaygo.com` as a direct DoodStream/Playmogo-family host in `DoodStreamExtractor`, `ProviderExtractorTests` (6 passing), and the lplaygo network-block caveat.
+
+# Previous Session - 2026-11-20 OnlyFan420/Rentry Feed Right-Click Menu Provider Hosts
+
+See `docs/SESSION_2026_11_20_FEED_CONTEXT_MENU_PROVIDER_HOSTS.md` for why only the first few videos on the OnlyFan420 rentry feed showed the custom right-click menu (a short, five-times-duplicated provider host allow-list missing `luluvido.com`, `lplaygo.com`, and `streamcash.to`), the centralized `FeedProviderHosts` fix, and validation.
+
+# Previous Session - 2026-11-20 HQPorner Download Fix (Agent Assisted Resolution)
+
+See `docs/SESSION_2026_11_20_HQPORNER_AGENT_RESOLUTION_FIX.md` for the HQPorner "could not resolve" diagnosis (Agent resolves via Lustre Cloud to a staging-only URL that 404s on local fallback), the app-side `assistedResolution` fix, the batch quality-label and provider-mapping fixes, verification against the running Agent, and the local Debug build/launch path.
+
+# Previous Session - 2026-08-17 Agent-Owned Downloads, Titles, ETAs, and Queue Priority
 
 See `docs/SESSION_2026_08_16_AGENT_WATCHLIST_QUEUE.md` for the persistent Lustre Agent migration, local Watchlist and per-video extraction, authoritative Feed/extraction titles, three-download cap, total and individual ETAs, persisted editable queue priorities, durable removal/retry recovery, commits, validation, and the latest verified installer.
 

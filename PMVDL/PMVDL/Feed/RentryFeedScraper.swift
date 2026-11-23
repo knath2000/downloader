@@ -4,11 +4,6 @@ struct RentryFeedScraper: FeedScraper {
     static let supportedHost = "rentry.co/OnlyFan420"
 
     private static let pageURL = URL(string: "https://rentry.co/OnlyFan420")!
-    private static let videoHosts: Set<String> = [
-        "luluvid.com", "luluvdo.com", "lulustream.com",
-        "vidara.so",
-        "playmogo.com", "doodstream.com", "dood.wf"
-    ]
 
     static func fetchPage(page: Int) async throws -> [FeedItem] {
         guard page == 1 else { return [] }
@@ -76,7 +71,7 @@ struct RentryFeedScraper: FeedScraper {
             let href = decodeHTMLEntities(String(section[hrefRange]))
             guard let videoURL = URL(string: href),
                   let host = normalizedHost(videoURL.host),
-                  videoHosts.contains(host),
+                  FeedProviderHosts.matches(host),
                   let thumbnailURL = thumbnailURL(in: String(section[innerRange])),
                   let id = id(for: videoURL, host: host) else {
                 return nil

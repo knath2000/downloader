@@ -38,6 +38,7 @@ node_modules/
 # Misc
 *.dmg
 *.log
+*.profraw
 *.tmp
 *.temp
 .dev.vars

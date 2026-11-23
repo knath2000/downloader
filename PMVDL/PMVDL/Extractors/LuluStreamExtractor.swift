@@ -8,7 +8,7 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     private static let userAgent = NetworkConstants.chromeUserAgent
 
     private static let supportedDomains = [
-        "luluvid.com", "luluvdo.com", "lulustream.com", "tnmr.org"
+        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "tnmr.org"
     ]
 
     static func supports(_ url: URL) -> Bool {

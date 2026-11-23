@@ -30,6 +30,63 @@ struct LustreAgentAssistedResolution: Codable {
     let resolutionMethod: String
 }
 
+extension LustreAgentAssistedResolution {
+    /// Builds the loopback "assisted" resolution the Agent accepts instead of resolving the
+    /// source page itself. We only hand one over when the Agent's own resolution is known to
+    /// diverge from the app's:
+    ///
+    /// - Browser-verified (WebView) providers, which the Agent cannot resolve headlessly.
+    /// - HQPorner, whose Agent resolution comes back from Lustre Cloud as a staging-only URL.
+    ///   When cloud staging is unavailable the Agent falls back to downloading that URL
+    ///   locally and gets a 404, even though the app's native parser already found a valid MP4.
+    ///
+    /// Returns nil for deferred yt-dlp page URLs (the Agent must materialize those itself).
+    static func loopback(
+        mediaURLString: String,
+        headers: [String: String]?,
+        isHLS: Bool,
+        title: String?,
+        resolutionMethod: String?,
+        provider: String
+    ) -> LustreAgentAssistedResolution? {
+        let browserAssisted = (resolutionMethod ?? "").localizedCaseInsensitiveContains("WebView")
+        // PornHub HLS renditions are the one PornHub case the Agent cannot match: its own
+        // PornHub resolver only exposes progressive MP4 labels ("1080p MP4"), so a portrait
+        // HLS variant the app surfaced (e.g. "1920p HLS"/"1924p HLS") fails mediaKind + label
+        // matching. Hand the exact stream over so the Agent skips its own resolution.
+        let pornHubHLS = provider == "pornhub" && isHLS
+        guard browserAssisted || provider == "hqporner" || pornHubHLS else { return nil }
+        guard let mediaURL = URL(string: mediaURLString),
+              mediaURL.scheme?.lowercased() == "https" else { return nil }
+        return LustreAgentAssistedResolution(
+            mediaURL: mediaURL,
+            headers: headers ?? [:],
+            mediaKind: isHLS ? .hls : .direct,
+            title: title,
+            resolutionMethod: resolutionMethod ?? "LustreStudio native resolution"
+        )
+    }
+}
+
+/// Maps a source page (or site identity) to the provider name the Agent expects in a
+/// `LustreAgentQualitySelector`. Shared so the Home and Feed download paths stay in sync.
+enum LustreAgentProvider {
+    static func identifier(for rawURL: String) -> String {
+        let identity = rawURL.lowercased()
+        if identity.contains("pmvhaven") { return "pmvhaven" }
+        if identity.contains("allpornstream") { return "allPornStream" }
+        if identity.contains("hqporner") { return "hqporner" }
+        if identity.contains("dood") || identity.contains("playmogo") || identity.contains("vide0") { return "doodStream" }
+        if identity.contains("mydaddy") { return "myDaddy" }
+        if identity.contains("mixdrop") || identity.contains("m1xdrop") { return "mixDrop" }
+        if identity.contains("streamtape") { return "streamTape" }
+        if identity.contains("lulustream") || identity.contains("luluvid") || identity.contains("luluvdo") { return "luluStream" }
+        if identity.contains("vidara") { return "vidara" }
+        if identity.contains("pornhub") { return "pornhub" }
+        return "direct"
+    }
+}
+
 struct LustreAgentCompletionArtifact: Codable {
     let kind: String
     let path: String?
@@ -81,29 +138,6 @@ struct LustreAgentHealth: Codable, Equatable {
 struct LustreAgentJobHistoryPage: Codable {
     let jobs: [LustreAgentJob]
     let nextCursor: Int?
-}
-
-struct LustreAgentExtractionResult: Codable {
-    let sourcePageURL: URL
-    let resolutionState: String
-    let resolution: LustreAgentResolution?
-}
-
-struct LustreAgentResolution: Codable {
-    let sourcePageURL: URL
-    let provider: String
-    let title: String?
-    let thumbnailURL: URL?
-    let qualities: [LustreAgentQuality]
-}
-
-struct LustreAgentQuality: Codable {
-    let label: String
-    let url: URL
-    let headers: [String: String]
-    let resolutionMethod: String
-    let mediaKind: LustreAgentMediaKind
-    let formatSelector: String?
 }
 
 struct LustreAgentCreateJobRequest: Codable {
@@ -204,10 +238,6 @@ struct LustreAgentClient {
             method: "POST",
             body: try encoder.encode(["maximumConcurrentDownloads": max(limit, 1)])
         )
-    }
-
-    func extract(url: URL) async throws -> LustreAgentExtractionResult {
-        try await request(path: "/v1/extract", method: "POST", body: try encoder.encode(["url": url.absoluteString]))
     }
 
     func queue(_ input: LustreAgentCreateJobRequest) async throws -> LustreAgentJob {
@@ -429,12 +459,6 @@ final class LustreAgentController: ObservableObject {
         }
     }
 
-    func preview(url: URL) async throws -> LustreAgentExtractionResult {
-        try await Task.detached(priority: .userInitiated) {
-            try await LustreAgentClient().extract(url: url)
-        }.value
-    }
-
     func enqueue(
         id: UUID,
         sourcePageURL: String,
@@ -447,16 +471,6 @@ final class LustreAgentController: ObservableObject {
         do {
             guard let sourceURL = URL(string: sourcePageURL) else { throw VideoExtractorError.invalidURL }
             let client = try LustreAgentClient()
-            let preview = try await client.extract(url: sourceURL)
-            let effectiveAssistance: LustreAgentAssistedResolution?
-            if preview.resolutionState == "verificationRequired" {
-                guard let assistedResolution else {
-                    throw LustreAgentClientError.server("Browser verification is required. Reopen this scene in LustreStudio to continue.")
-                }
-                effectiveAssistance = assistedResolution
-            } else {
-                effectiveAssistance = nil
-            }
             guard target == .local else { throw RemovedDestinationError.unsupported(target) }
             let request = LustreAgentCreateJobRequest(
                 id: id,
@@ -464,7 +478,7 @@ final class LustreAgentController: ObservableObject {
                 title: title,
                 preferredQualityLabel: preferredQualityLabel,
                 qualitySelector: selector,
-                assistedResolution: effectiveAssistance,
+                assistedResolution: assistedResolution,
                 // New downloads are Agent-owned, so pass the currently selected local
                 // folder explicitly instead of letting the Agent fall back to its own
                 // (potentially stale) default directory preference.

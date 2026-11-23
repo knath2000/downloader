@@ -49,6 +49,7 @@
 	A10057 /* StreamTapeExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20057; };
 	A10058 /* MixDropExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20058; };
 	A10059 /* DoodStreamExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20059; };
+	A10159 /* StreamCashExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20159 /* StreamCashExtractor.swift */; };
 	A10120 /* HQPornerExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20120 /* HQPornerExtractor.swift */; };
 	A10060 /* WebViewExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20060 /* WebViewExtractor.swift */; };
 	A10061 /* LicenseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20061 /* LicenseManager.swift */; };
@@ -134,6 +135,7 @@
 	T10023 /* PornHubBrowserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20023 /* PornHubBrowserTests.swift */; };
 	T10024 /* DownloadPathsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20024 /* DownloadPathsTests.swift */; };
 	T10034 /* AppModalLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20034 /* AppModalLayoutTests.swift */; };
+	T10035 /* ProviderExtractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20035 /* ProviderExtractorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -192,6 +194,7 @@
 	A20057 /* StreamTapeExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamTapeExtractor.swift; sourceTree = "<group>"; };
 	A20058 /* MixDropExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixDropExtractor.swift; sourceTree = "<group>"; };
 	A20059 /* DoodStreamExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoodStreamExtractor.swift; sourceTree = "<group>"; };
+	A20159 /* StreamCashExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamCashExtractor.swift; sourceTree = "<group>"; };
 	A20120 /* HQPornerExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HQPornerExtractor.swift; sourceTree = "<group>"; };
 	A20060 /* WebViewExtractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WebViewExtractor.swift; sourceTree = "<group>"; };
 	A20061 /* LicenseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseManager.swift; sourceTree = "<group>"; };
@@ -269,6 +272,7 @@
 	T20023 /* PornHubBrowserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PornHubBrowserTests.swift; sourceTree = "<group>"; };
 	T20024 /* DownloadPathsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadPathsTests.swift; sourceTree = "<group>"; };
 	T20034 /* AppModalLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModalLayoutTests.swift; sourceTree = "<group>"; };
+	T20035 /* ProviderExtractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderExtractorTests.swift; sourceTree = "<group>"; };
 	T30001 /* VidDLTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VidDLTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -510,6 +514,7 @@
 			T20023 /* PornHubBrowserTests.swift */,
 			T20024 /* DownloadPathsTests.swift */,
 			T20034 /* AppModalLayoutTests.swift */,
+			T20035 /* ProviderExtractorTests.swift */,
 		);
 		path = PMVDLTests;
 		sourceTree = "<group>";
@@ -536,6 +541,7 @@
 			A20057 /* StreamTapeExtractor.swift */,
 			A20058 /* MixDropExtractor.swift */,
 			A20059 /* DoodStreamExtractor.swift */,
+			A20159 /* StreamCashExtractor.swift */,
 			A20120 /* HQPornerExtractor.swift */,
 		);
 		name = Extractors;
@@ -714,6 +720,7 @@
 			A10057 /* StreamTapeExtractor.swift in Sources */,
 			A10058 /* MixDropExtractor.swift in Sources */,
 			A10059 /* DoodStreamExtractor.swift in Sources */,
+			A10159 /* StreamCashExtractor.swift in Sources */,
 			A10120 /* HQPornerExtractor.swift in Sources */,
 			A10060 /* WebViewExtractor.swift in Sources */,
 			A10061 /* LicenseManager.swift in Sources */,
@@ -797,6 +804,7 @@
 			T10023 /* PornHubBrowserTests.swift in Sources */,
 			T10024 /* DownloadPathsTests.swift in Sources */,
 			T10034 /* AppModalLayoutTests.swift in Sources */,
+			T10035 /* ProviderExtractorTests.swift in Sources */,
 		);
 		runOnlyForDeploymentPostprocessing = 0;
 	};

@@ -19,7 +19,8 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       || host.hasSuffix(".doodstream.com") || host.hasSuffix(".doodstream.org") || host.hasSuffix(".dood.wf")
       || host.hasSuffix(".dood.pm") || host.hasSuffix(".dood.to") || host.hasSuffix(".dood.ws")
       || host.hasSuffix(".dood.one") || host.hasSuffix(".dood.watch") || host.hasSuffix(".dood.la")
-      || host.hasSuffix(".dood.sh") || host.hasSuffix(".vide0.net") || host.hasSuffix(".dooodster.com") || isPlaymogoHost(host)
+      || host.hasSuffix(".dood.sh") || host.hasSuffix(".vide0.net") || host.hasSuffix(".dooodster.com")
+      || isPlaymogoHost(host) || isDirectDoodHost(host)
   }
 
   static func extract(fromHTML html: String, url: URL) async throws -> VideoSource {
@@ -191,12 +192,15 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       "Accept-Language": "en-US,en;q=0.9"
     ] : nil
 
-    if isPlaymogo, !isFullCloudMediaUrl(videoUrl) {
+    // Domains that run their own DoodStream instance (lplaygo) may serve either Dood CDN.
+    let acceptsAnyDoodCDN = isDirectDoodHost(targetUrl.host()?.lowercased() ?? "")
+
+    if isPlaymogo, !acceptsAnyDoodCDN, !isFullCloudMediaUrl(videoUrl) {
       Log.extractionDood.error("Final Playmogo URL is not a playable CDN URL: \(videoUrl, privacy: .public)")
       throw DoodStreamError.noVideoSource
     }
 
-    if !isPlaymogo, !isValidFinalVideoUrl(videoUrl) {
+    if !isPlaymogo, !acceptsAnyDoodCDN, !isValidFinalVideoUrl(videoUrl) {
       Log.extractionDood.error("Final URL does not contain a playable dood.video URL: \(videoUrl, privacy: .public)")
       throw DoodStreamError.noVideoSource
     }
@@ -284,14 +288,22 @@ struct DoodStreamExtractor: VideoSiteExtractor {
 
   private static func isPlaymogoHost(_ host: String) -> Bool {
     host == "playmogo.com" || host == "ds2play.com" ||
-    host == "www.playmogo.com" ||
-    host.hasSuffix(".playmogo.com") || host.hasSuffix(".ds2play.com")
+    host == "www.playmogo.com" || host == "lplaygo.com" || host == "www.lplaygo.com" ||
+    host.hasSuffix(".playmogo.com") || host.hasSuffix(".ds2play.com") || host.hasSuffix(".lplaygo.com")
+  }
+
+  /// DoodStream-family domains that run their own instance. Their file codes are not valid on
+  /// playmogo.com, so they must be fetched directly instead of canonicalized to the mirror, and
+  /// they may serve either Dood CDN (dood.video or cloudatacdn.com).
+  private static func isDirectDoodHost(_ host: String) -> Bool {
+    host == "lplaygo.com" || host == "www.lplaygo.com" || host.hasSuffix(".lplaygo.com")
   }
 
   private static func alternatePlaymogoURL(for url: URL, force: Bool = false) -> URL? {
     guard let host = url.host?.lowercased(),
           !isPlaymogoHost(host),
           host != "dood.video",
+          !isDirectDoodHost(host),
           force || supports(url) || host.hasPrefix("dood") else {
       return nil
     }
