@@ -387,6 +387,12 @@ final class DownloadJobRunner {
             title: resolution.title,
             resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod,
             provider: agentProvider(for: resolution)
+        ) ?? LustreAgentAssistedResolution.directLink(
+            mediaURLString: resolution.finalUrl,
+            headers: resolution.headers,
+            isHLS: resolution.mediaKind == .hls,
+            title: resolution.title,
+            sourcePageURL: resolution.result.url
         )
         DownloadQueue.shared.addAgentOwned(
             id: id,

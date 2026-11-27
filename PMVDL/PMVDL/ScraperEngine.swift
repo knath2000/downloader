@@ -62,6 +62,7 @@ struct ScraperEngine {
   StreamCashExtractor.self, // Native extractor for streamcash.to
   HQPornerExtractor.self, // Native extractor for hqporner.com
   M3U8Extractor.self, // Raw HLS stream handler
+  DirectMediaExtractor.self, // Bare media file links (signed CDN URLs) — must not reach yt-dlp
   YtDlpExtractor.self, // General: covers 1700+ sites (fallback — broad URL match)
  ]
 

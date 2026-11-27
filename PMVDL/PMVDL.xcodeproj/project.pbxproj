@@ -50,6 +50,7 @@
 	A10058 /* MixDropExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20058; };
 	A10059 /* DoodStreamExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20059; };
 	A10159 /* StreamCashExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20159 /* StreamCashExtractor.swift */; };
+	A10160 /* DirectMediaExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20160 /* DirectMediaExtractor.swift */; };
 	A10120 /* HQPornerExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20120 /* HQPornerExtractor.swift */; };
 	A10060 /* WebViewExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20060 /* WebViewExtractor.swift */; };
 	A10061 /* LicenseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20061 /* LicenseManager.swift */; };
@@ -136,6 +137,7 @@
 	T10024 /* DownloadPathsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20024 /* DownloadPathsTests.swift */; };
 	T10034 /* AppModalLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20034 /* AppModalLayoutTests.swift */; };
 	T10035 /* ProviderExtractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20035 /* ProviderExtractorTests.swift */; };
+	T10160 /* DirectMediaExtractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = T20160 /* DirectMediaExtractorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -195,6 +197,7 @@
 	A20058 /* MixDropExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixDropExtractor.swift; sourceTree = "<group>"; };
 	A20059 /* DoodStreamExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoodStreamExtractor.swift; sourceTree = "<group>"; };
 	A20159 /* StreamCashExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamCashExtractor.swift; sourceTree = "<group>"; };
+	A20160 /* DirectMediaExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectMediaExtractor.swift; sourceTree = "<group>"; };
 	A20120 /* HQPornerExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HQPornerExtractor.swift; sourceTree = "<group>"; };
 	A20060 /* WebViewExtractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WebViewExtractor.swift; sourceTree = "<group>"; };
 	A20061 /* LicenseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseManager.swift; sourceTree = "<group>"; };
@@ -273,6 +276,7 @@
 	T20024 /* DownloadPathsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadPathsTests.swift; sourceTree = "<group>"; };
 	T20034 /* AppModalLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModalLayoutTests.swift; sourceTree = "<group>"; };
 	T20035 /* ProviderExtractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderExtractorTests.swift; sourceTree = "<group>"; };
+	T20160 /* DirectMediaExtractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectMediaExtractorTests.swift; sourceTree = "<group>"; };
 	T30001 /* VidDLTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VidDLTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -515,6 +519,7 @@
 			T20024 /* DownloadPathsTests.swift */,
 			T20034 /* AppModalLayoutTests.swift */,
 			T20035 /* ProviderExtractorTests.swift */,
+			T20160 /* DirectMediaExtractorTests.swift */,
 		);
 		path = PMVDLTests;
 		sourceTree = "<group>";
@@ -534,6 +539,7 @@
 			A20029 /* NativeVideoPageExtractor.swift */,
 			A20030 /* YtDlpExtractor.swift */,
 			A20031 /* M3U8Extractor.swift */,
+			A20160 /* DirectMediaExtractor.swift */,
 			A20032 /* ScraperErrors.swift */,
 			A20053 /* VidaraExtractor.swift */,
 			A20055 /* LuluStreamExtractor.swift */,
@@ -705,6 +711,7 @@
 			A10029 /* NativeVideoPageExtractor.swift in Sources */,
 			A10030 /* YtDlpExtractor.swift in Sources */,
 			A10031 /* M3U8Extractor.swift in Sources */,
+			A10160 /* DirectMediaExtractor.swift in Sources */,
 			A10032 /* ScraperErrors.swift in Sources */,
 			A10053 /* VidaraExtractor.swift in Sources */,
 			A10055 /* LuluStreamExtractor.swift in Sources */,
@@ -805,6 +812,7 @@
 			T10024 /* DownloadPathsTests.swift in Sources */,
 			T10034 /* AppModalLayoutTests.swift in Sources */,
 			T10035 /* ProviderExtractorTests.swift in Sources */,
+			T10160 /* DirectMediaExtractorTests.swift in Sources */,
 		);
 		runOnlyForDeploymentPostprocessing = 0;
 	};

@@ -14,6 +14,9 @@ struct YtDlpExtractor: VideoSiteExtractor {
 
     static func supports(_ url: URL) -> Bool {
         guard let host = url.host, !host.isEmpty else { return false }
+        // A bare media file is a download, not a page yt-dlp can inspect: handing it to yt-dlp
+        // makes it fetch the file as a webpage and fail with `[generic] … HTTP Error 404`.
+        guard !DirectMediaExtractor.supports(url) else { return false }
         return !NativeVideoPageExtractor.supports(url)
             && !M3U8Extractor.supports(url)
     }

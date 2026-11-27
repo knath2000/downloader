@@ -66,6 +66,28 @@ extension LustreAgentAssistedResolution {
             resolutionMethod: resolutionMethod ?? "LustreStudio native resolution"
         )
     }
+
+    /// A job created from a bare media link (see `DirectMediaExtractor`) has no page the Agent
+    /// could resolve, so hand the file over verbatim. Returns nil for page-based jobs, which keep
+    /// their normal provider resolution.
+    static func directLink(
+        mediaURLString: String,
+        headers: [String: String]?,
+        isHLS: Bool,
+        title: String?,
+        sourcePageURL: String
+    ) -> LustreAgentAssistedResolution? {
+        guard DirectMediaExtractor.mediaURL(sourcePageURL) != nil,
+              let mediaURL = URL(string: mediaURLString),
+              mediaURL.scheme?.lowercased() == "https" else { return nil }
+        return LustreAgentAssistedResolution(
+            mediaURL: mediaURL,
+            headers: headers ?? [:],
+            mediaKind: isHLS ? .hls : .direct,
+            title: title,
+            resolutionMethod: "LustreStudio direct link"
+        )
+    }
 }
 
 /// Maps a source page (or site identity) to the provider name the Agent expects in a
