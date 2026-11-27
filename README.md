@@ -12,6 +12,17 @@ Build a local unsigned DMG from this checkout:
 bash scripts/build-dmg.sh
 ```
 
+The script builds `arm64` by default and requires a full Xcode installation; it resolves
+`DEVELOPER_DIR` automatically and falls back to `/Applications/Xcode.app` when `xcode-select`
+points at the Command Line Tools. Both settings are overridable:
+
+```sh
+CONFIGURATION=Release APP_ARCHS=arm64 bash scripts/build-dmg.sh
+```
+
+Release builds without an explicit architecture are universal (`arm64 x86_64`); the script
+always passes `ARCHS` explicitly and fails if the produced binary does not match.
+
 Then:
 
 1. Open the generated `LustreStudio-<version>-build<build>-unsigned.dmg`.
