@@ -8,7 +8,15 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     private static let userAgent = NetworkConstants.chromeUserAgent
 
     private static let supportedDomains = [
-        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "tnmr.org"
+        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "lplaygo.com", "tnmr.org"
+    ]
+
+    /// Hosts that serve the LuluStream page wrapper + embed player. The URL's own host is tried
+    /// first (so canonical/redirecting hosts such as `lplaygo.com` are fetched directly), then the
+    /// rest act as fallbacks for hosts that no longer resolve (`luluvdo.com`/`luluvid.com`) or for
+    /// CDN-only inputs.
+    private static let pageDomains = [
+        "lplaygo.com", "luluvido.com", "lulustream.com", "luluvid.com", "luluvdo.com"
     ]
 
     static func supports(_ url: URL) -> Bool {
@@ -18,22 +26,34 @@ struct LuluStreamExtractor: VideoSiteExtractor {
 
     static func extract(fromHTML _html: String, url: URL) async throws -> VideoSource {
         let filecode = try extractFilecode(from: url)
-        let embedUrl = "https://luluvdo.com/e/\(filecode)"
+        let hosts = pageHosts(for: url)
 
-        // (1) Fetch wrapper page for title
-        let wrapperHtml = try await fetchPage(at: "https://luluvid.com/d/\(filecode)")
-        var title = extractTitle(from: wrapperHtml) ?? "LuluStream Video"
-        let thumbnail = extractThumbnail(from: wrapperHtml)
-
-        // If wrapper failed to yield title, try embed page instead
-        if title == "LuluStream Video" {
-            let embedHtmlForTitle = try await fetchPage(at: embedUrl)
-            title = extractTitle(from: embedHtmlForTitle) ?? title
+        // (1) Wrapper page for title/thumbnail. Best effort — the embed page below is authoritative.
+        var wrapperHtml = ""
+        for host in hosts {
+            if let html = try? await fetchPage(at: "https://\(host)/d/\(filecode)", referer: "https://\(host)"),
+               !html.isEmpty {
+                wrapperHtml = html
+                break
+            }
         }
 
-        // (2) Fetch embed page and find HLS
-        let embedHtml = try await fetchPage(at: embedUrl)
-        guard let hlsUrl = findHlsSource(embedHtml) else {
+        // (2) Embed page and HLS source. Try hosts until one exposes a manifest.
+        var embedUrl = "https://\(hosts[0])/e/\(filecode)"
+        var hlsUrl: String?
+        for host in hosts {
+            let candidate = "https://\(host)/e/\(filecode)"
+            guard let html = try? await fetchPage(at: candidate, referer: "https://\(host)"),
+                  !html.isEmpty else { continue }
+            if hlsUrl == nil { embedUrl = candidate }
+            if let found = findHlsSource(html) {
+                embedUrl = candidate
+                hlsUrl = found
+                break
+            }
+        }
+
+        guard let hlsUrl else {
             throw LuluStreamError.noSourceFound(filecode: filecode)
         }
 
@@ -47,21 +67,36 @@ struct LuluStreamExtractor: VideoSiteExtractor {
         return VideoSource(
             mp4: nil,
             hls: hlsWithHeaders,
-            title: title,
-            thumbnail: thumbnail,
+            title: extractTitle(from: wrapperHtml) ?? "LuluStream Video",
+            thumbnail: extractThumbnail(from: wrapperHtml),
             siteName: "LuluStream"
         )
     }
 
+    /// Ordered page hosts to try: the URL's own host first (when it is a LuluStream page host),
+    /// then the remaining known hosts as fallbacks.
+    private static func pageHosts(for url: URL) -> [String] {
+        let host = url.host()?.lowercased().replacingOccurrences(of: "www.", with: "") ?? ""
+        var hosts: [String] = []
+        if pageDomains.contains(host) { hosts.append(host) }
+        for candidate in pageDomains where !hosts.contains(candidate) {
+            hosts.append(candidate)
+        }
+        return hosts
+    }
+
     // MARK: - Page fetching
 
-    private static func fetchPage(at urlString: String) async throws -> String {
+    private static func fetchPage(at urlString: String, referer: String) async throws -> String {
         guard let url = URL(string: urlString) else { return "" }
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("https://luluvid.com", forHTTPHeaderField: "Referer")
+        request.setValue(referer, forHTTPHeaderField: "Referer")
         request.timeoutInterval = 15
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            return ""
+        }
         return String(data: data, encoding: .utf8) ?? ""
     }
 
@@ -83,20 +118,61 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     }
 
     private static func extractTitle(from html: String) -> String? {
+        // LuluStream serves a static `<title>Loading...</title>` and sets the real title from
+        // JavaScript (`document.title = "..."`), so prefer that assignment when present.
+        if let assigned = jsDocumentTitle(from: html), !assigned.isEmpty {
+            return cleanTitle(assigned)
+        }
         if let match = try? NSRegularExpression(
             pattern: "<title[^>]*>(.+?)</title>", options: [.caseInsensitive, .dotMatchesLineSeparators]
         ).firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
            let range = Range(match.range(at: 1), in: html) {
             let t = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if !t.isEmpty { return t }
+            if !t.isEmpty, t.lowercased() != "loading..." { return cleanTitle(t) }
         }
         return nil
+    }
+
+    /// Reads `document.title = "..."` assignments and decodes `\uXXXX` escapes.
+    private static func jsDocumentTitle(from html: String) -> String? {
+        let pattern = #"document\.title\s*=\s*["'](.+?)["']\s*;"#
+        guard let match = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators])
+            .firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+            let range = Range(match.range(at: 1), in: html) else { return nil }
+        return decodeUnicodeEscapes(String(html[range]))
+    }
+
+    private static func cleanTitle(_ raw: String) -> String? {
+        var s = decodeUnicodeEscapes(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffixes = [" - Lulustream.mp4", " - Lulustream", ".mp4"]
+        for suffix in suffixes where s.lowercased().hasSuffix(suffix.lowercased()) {
+            s = String(s.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            break
+        }
+        return s.isEmpty ? nil : s
+    }
+
+    private static func decodeUnicodeEscapes(_ s: String) -> String {
+        guard s.contains("\\u") else { return s }
+        let pattern = #"\\u([0-9a-fA-F]{4})"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return s }
+        var result = s
+        let matches = regex.matches(in: s, range: NSRange(s.startIndex..., in: s))
+        for match in matches.reversed() {
+            guard let full = Range(match.range, in: result),
+                  let hex = Range(match.range(at: 1), in: result),
+                  let code = UInt32(result[hex], radix: 16),
+                  let scalar = Unicode.Scalar(code) else { continue }
+            result.replaceSubrange(full, with: String(Character(scalar)))
+        }
+        return result
     }
 
     private static func extractThumbnail(from html: String) -> String? {
         let patterns = [
             #"<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']"#,
             #"<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']"#,
+            #"(https?://img\.(?:lulustream\.co|lulucdn\.com)/[^"'\s<]+\.jpg)"#,
         ]
         for pattern in patterns {
             if let match = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive)
@@ -181,9 +257,12 @@ struct LuluStreamExtractor: VideoSiteExtractor {
 
     /// Extract the full eval(function(p,a,c,k,e,d){...}) block from HTML.
     /// Uses balanced-parentheses scanning instead of regex to handle ) inside the function body.
+    /// Pages can contain unrelated `eval(...)` calls (LuluStream injects `eval('debugger;')`)
+    /// before the player config, so anchor on the p.a.c.k.e.r `eval(function` signature.
     private static func extractPackedBlock(_ html: String) -> String? {
-        // Find the start of eval(
-        guard let startRange = html.range(of: "eval(") else { return nil }
+        // Prefer the p.a.c.k.e.r signature; fall back to the first eval( for older shapes.
+        let startRange = html.range(of: "eval(function") ?? html.range(of: "eval(")
+        guard let startRange else { return nil }
         let evalOpen = startRange.lowerBound
 
         // Scan forward from after "eval(" to find matching closing )

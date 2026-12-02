@@ -40,10 +40,11 @@ final class ProviderExtractorTests: XCTestCase {
         XCTAssertEqual(StreamCashExtractor.resolutionLabelForTesting("#EXT-X-STREAM-INF:FRAME-RATE=30"), "HLS")
     }
 
-    func testDoodStreamTreatsLPlaygoAsDirectInstance() {
+    func testLPlaygoIsHandledByLuluStreamNotDoodStream() {
         let url = URL(string: "https://lplaygo.com/d/zejelvacm7vk")!
-        XCTAssertTrue(DoodStreamExtractor.supports(url))
-        // lplaygo file codes are not valid on playmogo.com, so it must not be canonicalized.
+        XCTAssertTrue(LuluStreamExtractor.supports(url))
+        XCTAssertFalse(DoodStreamExtractor.supports(url))
+        // lplaygo is a LuluStream host; it must not be canonicalized to playmogo.com.
         XCTAssertNil(DoodStreamExtractor.alternatePlaymogoURLForTesting(url))
     }
 

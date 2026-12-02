@@ -81,7 +81,7 @@ struct ScraperEngine {
   guard let url = URLTrustPolicy.validated(urlString) else { throw VideoExtractorError.invalidURL }
   onProgress?("Validating page URL…")
   if let extractor = findExtractor(for: url) {
-   let source: VideoSource
+   var source: VideoSource
    do {
     if extractor == ProviderLinkExtractor.self {
      onProgress?("Reading provider sources from the page…")
@@ -94,11 +94,69 @@ struct ScraperEngine {
     onProgress?("Source failed • stage: page extraction • source: \(String(describing: extractor)) • reason: \(error.localizedDescription)")
     throw error
    }
+   if source.duration == nil,
+      source.hls.contains(where: { $0.kind == .hlsManifest || $0.url.lowercased().contains(".m3u8") }) {
+    onProgress?("Reading stream duration…")
+    if let duration = await HLSDurationProbe.duration(for: source) {
+     source = source.withDuration(duration)
+    }
+   }
    let count = source.downloadableSourceCount
    onProgress?("Found \(count) downloadable source\(count == 1 ? "" : "s")")
    return source.withResolutionMethod(resolutionMethod(for: extractor))
   }
   throw VideoExtractorError.noVideoSources
+ }
+
+ /// Best-effort total runtime for HLS sources, read from the media playlist's `#EXTINF` entries.
+ enum HLSDurationProbe {
+  static func duration(for source: VideoSource) async -> TimeInterval? {
+   if let duration = source.duration, duration > 0 { return duration }
+   guard let quality = source.hls.first(where: { $0.kind == .hlsManifest }) ?? source.hls.first else { return nil }
+   let headers = quality.headers ?? source.headers
+   guard let text = await fetch(quality.url, headers: headers) else { return nil }
+   if text.contains("#EXT-X-STREAM-INF") {
+    guard let variant = firstVariantURL(in: text, base: quality.url),
+          let variantText = await fetch(variant, headers: headers) else { return nil }
+    return totalSeconds(in: variantText)
+   }
+   return totalSeconds(in: text)
+  }
+
+  private static func fetch(_ urlString: String, headers: [String: String]?) async -> String? {
+   guard let url = URLTrustPolicy.validated(urlString) else { return nil }
+   var request = URLRequest(url: url)
+   request.timeoutInterval = 12
+   request.setValue(NetworkConstants.chromeUserAgent, forHTTPHeaderField: "User-Agent")
+   for (key, value) in MediaRequestHeaders.sanitized(headers) {
+    request.setValue(value, forHTTPHeaderField: key)
+   }
+   guard let (data, response) = try? await URLSession.shared.data(for: request),
+         let http = response as? HTTPURLResponse,
+         (200...299).contains(http.statusCode),
+         data.count <= 4_000_000,
+         let text = String(data: data, encoding: .utf8) else { return nil }
+   return text
+  }
+
+  private static func firstVariantURL(in text: String, base: String) -> String? {
+   let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+   for (index, line) in lines.enumerated() where line.hasPrefix("#EXT-X-STREAM-INF") {
+    guard index + 1 < lines.count, !lines[index + 1].hasPrefix("#") else { continue }
+    if let url = URL(string: lines[index + 1], relativeTo: URL(string: base)) { return url.absoluteString }
+   }
+   return nil
+  }
+
+  private static func totalSeconds(in playlist: String) -> TimeInterval? {
+   var total: TimeInterval = 0
+   for line in playlist.split(whereSeparator: \.isNewline) {
+    guard line.hasPrefix("#EXTINF:") else { continue }
+    let value = line.dropFirst("#EXTINF:".count).split(separator: ",").first ?? ""
+    if let seconds = Double(value.trimmingCharacters(in: .whitespaces)) { total += seconds }
+   }
+   return total > 0 ? total : nil
+  }
  }
 
  private static func resolutionMethod(for extractor: any VideoSiteExtractor.Type) -> String {

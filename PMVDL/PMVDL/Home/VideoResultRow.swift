@@ -25,6 +25,12 @@ struct VideoResultRow: View {
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
 
+                    if let duration = result.source?.duration, duration > 0 {
+                        Label(DurationText.clock(duration), systemImage: "clock")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
                     if let method = result.source?.resolutionMethod {
                         Text("Resolved via \(method)")
                             .font(.caption.weight(.semibold))

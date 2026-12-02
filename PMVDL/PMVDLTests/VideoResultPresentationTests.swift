@@ -209,4 +209,30 @@ final class VideoResultPresentationTests: XCTestCase {
         XCTAssertEqual(ExtractionRevealAnimationSupport.delay(forRowIndex: 4, reduceMotion: true), 0)
     }
 
+    func testDurationTextFormatsMinutesAndHours() {
+        XCTAssertEqual(DurationText.clock(800), "13:20")
+        XCTAssertEqual(DurationText.clock(59), "0:59")
+        XCTAssertEqual(DurationText.clock(3600), "1:00:00")
+        XCTAssertEqual(DurationText.clock(4325), "1:12:05")
+    }
+
+    func testRuntimeFlowsThroughSourceAndPresentation() {
+        let source = VideoSource(
+            mp4: nil,
+            hls: [VideoSource.Quality(label: "1080p", url: "https://cdn.test/x.m3u8")],
+            title: "Example"
+        ).withDuration(1772.64)
+
+        XCTAssertEqual(source.duration ?? 0, 1772.64, accuracy: 0.01)
+
+        let presentation = VideoResultPresentation(result: ExtractResult(url: "https://example.test/watch", source: source, error: nil))
+        XCTAssertEqual(presentation.durationLabel, "29:33")
+    }
+
+    func testPresentationHasNoDurationLabelWhenUnknown() {
+        let source = VideoSource(mp4: nil, hls: [VideoSource.Quality(label: "HLS", url: "https://cdn.test/x.m3u8")])
+        let presentation = VideoResultPresentation(result: ExtractResult(url: "https://example.test/watch", source: source, error: nil))
+        XCTAssertNil(presentation.durationLabel)
+    }
+
 }

@@ -1,5 +1,12 @@
 # Session 2026-11-20 — StreamCash and lplaygo extractors
 
+> **Correction (2026-12-01):** the lplaygo section below is **wrong**. `lplaygo.com` is a
+> **LuluStream** host (its `/d/<code>` page embeds `https://lplaygo.com/e/<code>` and decodes to a
+> `*.tnmr.org` HLS master; `lulustream.com/d/<code>` now 301-redirects to `lplaygo.com`). It was
+> originally added to `DoodStreamExtractor` because the host was network-blocked and could not be
+> probed. It now routes through `LuluStreamExtractor`. See
+> `docs/SESSION_2026_12_01_LPLAYGO_LULUSTREAM_MISROUTE_FIX.md`.
+
 ## Summary
 
 Follow-up to the OnlyFan420/rentry right-click-menu fix. The menu already recognized the page's

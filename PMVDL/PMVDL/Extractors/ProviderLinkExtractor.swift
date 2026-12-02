@@ -375,7 +375,7 @@ struct ProviderLinkExtractor: VideoSiteExtractor {
             throw VideoExtractorError.invalidURL
         }
 
-        if isDoodProvider(candidate.providerName) {
+        if isDoodProvider(candidate.providerName), !LuluStreamExtractor.supports(url) {
             let host = url.host?.lowercased() ?? "unknown"
             if !DoodStreamExtractor.supports(url) {
                 Log.extractionDood.notice("Resolving AllPornStream DoodStream provider through new host: \(host, privacy: .public)")
@@ -486,6 +486,11 @@ struct ProviderLinkExtractor: VideoSiteExtractor {
             || host == "playmogo.com" || host.hasSuffix(".playmogo.com")
             || host == "ds2play.com" || host.hasSuffix(".ds2play.com")
             || host == "vidara.so" || host.hasSuffix(".vidara.so")
+            || host == "lplaygo.com" || host.hasSuffix(".lplaygo.com")
+            || host == "lulustream.com" || host.hasSuffix(".lulustream.com")
+            || host == "luluvido.com" || host.hasSuffix(".luluvido.com")
+            || host == "luluvid.com" || host.hasSuffix(".luluvid.com")
+            || host == "luluvdo.com" || host.hasSuffix(".luluvdo.com")
     }
 
     // MARK: - JSON Helpers

@@ -70,6 +70,22 @@ struct VideoSource: Codable, Equatable {
         )
     }
 
+    func withDuration(_ seconds: TimeInterval) -> VideoSource {
+        VideoSource(
+            mp4: mp4,
+            hls: hls,
+            title: title,
+            thumbnail: thumbnail,
+            duration: seconds,
+            uploader: uploader,
+            uploaderURL: uploaderURL,
+            siteName: siteName,
+            isAudio: isAudio,
+            headers: headers,
+            resolutionMethod: resolutionMethod
+        )
+    }
+
     /// Number of sources that can be downloaded from this extraction.
     ///
     /// Agent/yt-dlp resolutions (e.g. PornHub) are surfaced as `.pageUrl` qualities

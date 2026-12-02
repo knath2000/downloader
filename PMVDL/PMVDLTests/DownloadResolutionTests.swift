@@ -1007,4 +1007,89 @@ final class LuluStreamExtractorTests: XCTestCase {
             "https://cdn.example.test/hls/master.m3u8?token=old"
         )
     }
+
+    func testFindHlsSourceSkipsStrayEvalBeforePackedConfig() {
+        // LuluStream pages contain `eval('debugger;')` before the player config; the packer
+        // locator must not lock onto that first `eval(` and give up.
+        let html = """
+        <html>
+        <script>
+        setInterval(function(){ eval('debugger;'); }, 50);
+        </script>
+        <script>
+        eval(function(p,a,c,k,e,d){return p}('0("v").1({2:[{3:"4"}]});',36,5,'jwplayer|setup|sources|file|https://cdn.example.test/hls/master.m3u8?token=old'.split('|')))
+        </script>
+        </html>
+        """
+
+        XCTAssertEqual(
+            LuluStreamExtractor.findHlsSourceForTesting(html),
+            "https://cdn.example.test/hls/master.m3u8?token=old"
+        )
+    }
+
+    func testSupportsLPlaygoAndLuluStreamHosts() {
+        for host in ["lplaygo.com", "www.lplaygo.com", "lulustream.com", "luluvido.com"] {
+            XCTAssertTrue(
+                LuluStreamExtractor.supports(URL(string: "https://\(host)/d/abc123")!),
+                "expected \(host) to be supported"
+            )
+        }
+        XCTAssertFalse(LuluStreamExtractor.supports(URL(string: "https://example.com/d/abc123")!))
+    }
+}
+
+final class LustreAgentLuluStreamTests: XCTestCase {
+    func testProviderIdentifierRecognizesLPlaygo() {
+        XCTAssertEqual(
+            LustreAgentProvider.identifier(for: "https://lplaygo.com/d/1hiumug1bp4u"),
+            "luluStream"
+        )
+        XCTAssertEqual(LustreAgentProvider.identifier(for: "LuluStream"), "luluStream")
+    }
+
+    func testLuluStreamHLSGetsLoopbackAssistedResolution() throws {
+        let mediaURL = "https://n2o3lct4gpv9.tnmr.org/hls2/03/04807/1hiumug1bp4u_h/index-v1-a1.m3u8?t=abc&e=28800"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.loopback(
+            mediaURLString: mediaURL,
+            headers: ["Referer": "https://lplaygo.com/e/1hiumug1bp4u", "User-Agent": "UA"],
+            isHLS: true,
+            title: "Test",
+            resolutionMethod: "Static page parser",
+            provider: "luluStream"
+        ))
+        XCTAssertEqual(assisted.mediaURL.absoluteString, mediaURL)
+        XCTAssertEqual(assisted.mediaKind, .hls)
+    }
+
+    func testStaticHLSForNativelyResolvedProviderStillDefersToAgent() {
+        // Providers the Agent resolves natively must not be hijacked by the app snapshot.
+        let assisted = LustreAgentAssistedResolution.loopback(
+            mediaURLString: "https://cdn.example.test/hls/master.m3u8",
+            headers: nil,
+            isHLS: true,
+            title: nil,
+            resolutionMethod: "Static page parser",
+            provider: "vidara"
+        )
+        XCTAssertNil(assisted)
+    }
+
+    func testProviderIdentifierRecognizesStreamCash() {
+        XCTAssertEqual(LustreAgentProvider.identifier(for: "https://streamcash.to/watch/tlw3hhn2Ou"), "streamCash")
+    }
+
+    func testStreamCashHLSGetsLoopbackAssistedResolution() throws {
+        let mediaURL = "https://cdn.streamcash.to/videos/abc/index.m3u8"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.loopback(
+            mediaURLString: mediaURL,
+            headers: ["Referer": "https://streamcash.to/watch/abc", "User-Agent": "UA"],
+            isHLS: true,
+            title: "Test",
+            resolutionMethod: "Static page parser",
+            provider: "streamCash"
+        ))
+        XCTAssertEqual(assisted.mediaURL.absoluteString, mediaURL)
+        XCTAssertEqual(assisted.mediaKind, .hls)
+    }
 }

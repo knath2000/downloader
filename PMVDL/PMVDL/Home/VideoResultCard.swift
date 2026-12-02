@@ -103,6 +103,11 @@ struct VideoResultCard: View {
                     Text(presentation.siteName)
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
+                    if let runtime = presentation.durationLabel {
+                        Label(runtime, systemImage: "clock")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                     statusPill
                 }
 

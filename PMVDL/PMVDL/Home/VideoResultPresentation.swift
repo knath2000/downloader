@@ -19,6 +19,7 @@ struct VideoResultPresentation: Equatable {
     let qualities: [VideoQualityChoice]
     let recommendedQualityID: String?
     let resolutionMethod: String?
+    let duration: TimeInterval?
 
     init(result: ExtractResult, fallbackThumbnailURL: String? = nil) {
         let source = result.source
@@ -29,6 +30,13 @@ struct VideoResultPresentation: Equatable {
         qualities = Self.qualities(from: source)
         recommendedQualityID = qualities.first?.id
         resolutionMethod = qualities.first?.resolutionMethod ?? source?.resolutionMethod
+        duration = source?.duration
+    }
+
+    /// Human-readable runtime, e.g. "13:20" or "1:12:05".
+    var durationLabel: String? {
+        guard let duration, duration > 0 else { return nil }
+        return DurationText.clock(duration)
     }
 
     static func qualities(from source: VideoSource?) -> [VideoQualityChoice] {
@@ -62,5 +70,18 @@ struct VideoResultPresentation: Equatable {
             )
         })
         return output
+    }
+}
+
+/// Formats a runtime as a clock string (e.g. "13:20" or "1:12:05").
+enum DurationText {
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds.rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, secs)
+            : String(format: "%d:%02d", minutes, secs)
     }
 }

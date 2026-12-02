@@ -39,6 +39,8 @@ extension LustreAgentAssistedResolution {
     /// - HQPorner, whose Agent resolution comes back from Lustre Cloud as a staging-only URL.
     ///   When cloud staging is unavailable the Agent falls back to downloading that URL
     ///   locally and gets a 404, even though the app's native parser already found a valid MP4.
+    /// - LuluStream, whose rotating page hosts the Agent's resolver no longer knows (it pins the
+    ///   dead `luluvid.com`/`luluvdo.com`), making it fall back to yt-dlp.
     ///
     /// Returns nil for deferred yt-dlp page URLs (the Agent must materialize those itself).
     static func loopback(
@@ -55,7 +57,14 @@ extension LustreAgentAssistedResolution {
         // HLS variant the app surfaced (e.g. "1920p HLS"/"1924p HLS") fails mediaKind + label
         // matching. Hand the exact stream over so the Agent skips its own resolution.
         let pornHubHLS = provider == "pornhub" && isHLS
-        guard browserAssisted || provider == "hqporner" || pornHubHLS else { return nil }
+        // LuluStream rotates its page hosts and the Agent's resolver still pins dead ones
+        // (`luluvid.com`/`luluvdo.com`), so it can't resolve current hosts like `lplaygo.com` and
+        // falls back to yt-dlp. The app has already resolved the exact HLS variant, so hand it over.
+        let luluStreamHLS = provider.lowercased() == "lulustream" && isHLS
+        // StreamCash's playlist is a single media playlist, so the Agent labels it "master" while
+        // the app labels it "HLS"; handing the exact URL over avoids the label mismatch entirely.
+        let streamCashHLS = provider.lowercased() == "streamcash" && isHLS
+        guard browserAssisted || provider == "hqporner" || pornHubHLS || luluStreamHLS || streamCashHLS else { return nil }
         guard let mediaURL = URL(string: mediaURLString),
               mediaURL.scheme?.lowercased() == "https" else { return nil }
         return LustreAgentAssistedResolution(
@@ -102,7 +111,9 @@ enum LustreAgentProvider {
         if identity.contains("mydaddy") { return "myDaddy" }
         if identity.contains("mixdrop") || identity.contains("m1xdrop") { return "mixDrop" }
         if identity.contains("streamtape") { return "streamTape" }
-        if identity.contains("lulustream") || identity.contains("luluvid") || identity.contains("luluvdo") { return "luluStream" }
+        if identity.contains("lulustream") || identity.contains("luluvid") || identity.contains("luluvdo")
+            || identity.contains("luluvido") || identity.contains("lplaygo") { return "luluStream" }
+        if identity.contains("streamcash") { return "streamCash" }
         if identity.contains("vidara") { return "vidara" }
         if identity.contains("pornhub") { return "pornhub" }
         return "direct"

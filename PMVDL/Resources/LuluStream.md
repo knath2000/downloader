@@ -7,7 +7,18 @@ This document captures the working implementation and the failure modes that wer
 - `https://luluvid.com/d/<code>`
 - `https://luluvdo.com/<code>`
 - `https://luluvdo.com/e/<code>`
-- `https://lulustream.com/d/<code>_h`
+- `https://lulustream.com/d/<code>_h` (301s to `lplaygo.com` today)
+- `https://lplaygo.com/d/<code>` (canonical LuluStream host as of 2026-12-01)
+
+## Host handling
+
+The extractor is host-aware: it fetches the wrapper/embed pages from the URL's own host first, then
+falls back to the other known LuluStream page hosts (`lplaygo.com`, `luluvido.com`, `lulustream.com`,
+`luluvid.com`, `luluvdo.com`). `luluvid.com`/`luluvdo.com` no longer resolve on some networks and
+`lulustream.com` redirects, so pinning to a single host is fragile.
+
+The page exposes the real title only via JavaScript (`document.title = "..."`) and the static
+`<title>` is `Loading...`; the thumbnail is served from `img.lulustream.co` / `img.lulucdn.com`.
 
 ## Extraction flow
 
@@ -34,7 +45,16 @@ Regression coverage lives in `PMVDL/PMVDLTests/DownloadResolutionTests.swift`:
 
 - Direct JWPlayer config with `.m3u8` and no `eval(...)`.
 - Packed config fallback for older embed shapes.
+- Packed config preceded by a stray `eval('debugger;')` (2026-12-01).
 - Per-quality HLS headers preserved through download resolution.
+
+## 2026-12-01 packed-config locator fix
+
+Current LuluStream pages (e.g. `lplaygo.com/e/<code>`) inject `eval('debugger;')` **before** the real
+p.a.c.k.e.r player config. `extractPackedBlock(_:)` anchored on the first `eval(`, decoded
+`'debugger;'`, and gave up. It now anchors on the p.a.c.k.e.r `eval(function` signature (falling back
+to the first `eval(`).
+
 
 ## What broke during implementation
 

@@ -484,10 +484,18 @@ private struct ExtractionResultRow: View {
                         statusBadge
                     }
 
-                    Text(presentation.siteName)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(presentation.siteName)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+
+                        if let runtime = presentation.durationLabel {
+                            Label(runtime, systemImage: "clock")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                    }
 
                     if let method = selectedQuality?.resolutionMethod ?? presentation.resolutionMethod {
                         Label("Resolved via \(method)", systemImage: "wand.and.stars")
