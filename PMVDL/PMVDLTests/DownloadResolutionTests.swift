@@ -1150,3 +1150,70 @@ final class LustreAgentEpornerTests: XCTestCase {
         ))
     }
 }
+
+final class LustreAgentProgressiveHandoffTests: XCTestCase {
+    func testGenericProgressiveSelectorGetsDirectAssistedResolution() throws {
+        let mediaURL = "https://cdn.example.test/video/1080.mp4?token=temporary"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.progressiveResolved(
+            mediaURLString: mediaURL,
+            sourcePageURL: "https://example.test/watch/abc",
+            headers: ["Referer": "https://example.test/"],
+            title: "Example",
+            resolutionMethod: "yt-dlp",
+            provider: "yt-dlp",
+            formatSelector: "137"
+        ))
+        XCTAssertEqual(assisted.mediaURL.absoluteString, mediaURL)
+        XCTAssertEqual(assisted.mediaKind, .direct)
+        XCTAssertEqual(assisted.headers["Referer"], "https://example.test/")
+    }
+
+    func testPornHubProgressiveSelectorGetsDirectAssistedResolution() throws {
+        let pageURL = "https://www.pornhub.com/view_video.php?viewkey=phfixture"
+        let mediaURL = "https://ev-phncdn.example.test/videos/720.mp4?ttl=abc"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.progressiveResolved(
+            mediaURLString: mediaURL,
+            sourcePageURL: pageURL,
+            headers: ["Referer": pageURL],
+            title: "Example",
+            resolutionMethod: "PornHub yt-dlp",
+            provider: "pornhub",
+            formatSelector: "720p"
+        ))
+        XCTAssertEqual(assisted.mediaKind, .direct)
+        XCTAssertEqual(assisted.mediaURL.absoluteString, mediaURL)
+    }
+
+    func testProgressiveHandoffRejectsMultiStreamAndManifestSelectors() {
+        XCTAssertNil(LustreAgentAssistedResolution.progressiveResolved(
+            mediaURLString: "https://cdn.example.test/video.mp4",
+            sourcePageURL: "https://example.test/watch/abc",
+            headers: nil,
+            title: nil,
+            resolutionMethod: nil,
+            provider: "yt-dlp",
+            formatSelector: "137+140"
+        ))
+        XCTAssertNil(LustreAgentAssistedResolution.progressiveResolved(
+            mediaURLString: "https://cdn.example.test/master.m3u8?token=abc",
+            sourcePageURL: "https://example.test/watch/abc",
+            headers: nil,
+            title: nil,
+            resolutionMethod: nil,
+            provider: "yt-dlp",
+            formatSelector: "hls-1080"
+        ))
+    }
+
+    func testProgressiveHandoffRejectsNonPornHubSourceForPornHubProvider() {
+        XCTAssertNil(LustreAgentAssistedResolution.progressiveResolved(
+            mediaURLString: "https://cdn.example.test/video.mp4",
+            sourcePageURL: "https://example.test/watch/abc",
+            headers: nil,
+            title: nil,
+            resolutionMethod: nil,
+            provider: "pornhub",
+            formatSelector: "720p"
+        ))
+    }
+}

@@ -384,8 +384,9 @@ final class DownloadJobRunner {
             $0.url == resolution.requestedUrl || $0.url == resolution.finalUrl
         }
         let preferredLabel = resolution.selectedQualityLabel ?? selectedQuality?.label
+        let provider = agentProvider(for: resolution)
         let selector = LustreAgentQualitySelector(
-            provider: agentProvider(for: resolution),
+            provider: provider,
             mediaKind: resolution.mediaKind == .hls ? .hls : (resolution.mediaKind == .ytDlp ? .ytDlp : .direct),
             formatSelector: resolution.formatSelector ?? selectedQuality?.formatSelector
         )
@@ -395,7 +396,7 @@ final class DownloadJobRunner {
             isHLS: resolution.mediaKind == .hls,
             title: resolution.title,
             resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod,
-            provider: agentProvider(for: resolution)
+            provider: provider
         ) ?? LustreAgentAssistedResolution.directLink(
             mediaURLString: resolution.finalUrl,
             headers: resolution.headers,
@@ -419,13 +420,40 @@ final class DownloadJobRunner {
             retryPayload: payload
         )
         Task {
+            var resolvedAssisted = assisted
+            // Deferred yt-dlp qualities can usually be reduced to one progressive HTTPS file.
+            // Resolve that URL once at queue time so the Agent can use the parallel range
+            // scheduler. Multi-stream formats and manifests stay on the yt-dlp fallback.
+            if resolution.mediaKind == .ytDlp,
+               resolvedAssisted == nil,
+               target == .local,
+               let formatSelector = selector.formatSelector,
+               !formatSelector.contains("+"),
+               let pageURL = URL(string: resolution.result.url),
+               pageURL.scheme?.lowercased() == "https",
+               let directURL = try? await YtDlpExtractor.resolveTemporaryMediaURL(
+                   pageURL: pageURL,
+                   formatSelector: formatSelector,
+                   timeout: 45
+               ),
+               let directAssisted = LustreAgentAssistedResolution.progressiveResolved(
+                   mediaURLString: directURL.absoluteString,
+                   sourcePageURL: resolution.result.url,
+                   headers: resolution.headers,
+                   title: resolution.title,
+                   resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod,
+                   provider: provider,
+                   formatSelector: formatSelector
+               ) {
+                resolvedAssisted = directAssisted
+            }
             await LustreAgentController.shared.enqueue(
                 id: id,
                 sourcePageURL: resolution.result.url,
                 title: resolution.title,
                 preferredQualityLabel: preferredLabel,
                 target: target,
-                assistedResolution: assisted,
+                assistedResolution: resolvedAssisted,
                 selector: selector
             )
         }

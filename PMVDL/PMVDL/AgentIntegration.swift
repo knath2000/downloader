@@ -110,6 +110,48 @@ extension LustreAgentAssistedResolution {
         )
     }
 
+    /// A deferred yt-dlp quality can often be reduced to one progressive HTTPS media file at
+    /// queue time. Handing that URL over lets the Agent use the parallel range scheduler instead
+    /// of materializing the whole file through a single yt-dlp stream. Multi-stream selectors
+    /// (`video+audio`) and manifests are rejected so yt-dlp remains the safe fallback.
+    ///
+    /// This is used for both the generic yt-dlp fallback and PornHub progressive formats. The
+    /// Agent re-resolves once without the assisted URL if the signed media URL has expired.
+    static func progressiveResolved(
+        mediaURLString: String,
+        sourcePageURL: String,
+        headers: [String: String]?,
+        title: String?,
+        resolutionMethod: String?,
+        provider: String,
+        formatSelector: String?
+    ) -> LustreAgentAssistedResolution? {
+        let normalizedProvider = provider.lowercased()
+        guard normalizedProvider == "yt-dlp" || normalizedProvider == "pornhub" else { return nil }
+        guard let formatSelector,
+              !formatSelector.contains("+"),
+              let sourceURL = URL(string: sourcePageURL),
+              sourceURL.scheme?.lowercased() == "https" else { return nil }
+        if normalizedProvider == "pornhub" {
+            guard let host = sourceURL.host?.lowercased(),
+                  host == "pornhub.com" || host == "www.pornhub.com" else { return nil }
+        }
+        guard mediaURLString != sourcePageURL,
+              let mediaURL = URL(string: mediaURLString),
+              mediaURL.scheme?.lowercased() == "https" else { return nil }
+        let extensionName = mediaURL.pathExtension.lowercased()
+        let lowercased = mediaURLString.lowercased()
+        guard ["mp4", "m4v", "mov", "webm", "mkv"].contains(extensionName),
+              !lowercased.contains(".m3u8") else { return nil }
+        return LustreAgentAssistedResolution(
+            mediaURL: mediaURL,
+            headers: headers ?? [:],
+            mediaKind: .direct,
+            title: title,
+            resolutionMethod: resolutionMethod ?? "LustreStudio progressive resolution"
+        )
+    }
+
     /// A job created from a bare media link (see `DirectMediaExtractor`) has no page the Agent
     /// could resolve, so hand the file over verbatim. Returns nil for page-based jobs, which keep
     /// their normal provider resolution.

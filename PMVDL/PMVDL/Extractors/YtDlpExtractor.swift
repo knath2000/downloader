@@ -32,7 +32,7 @@ struct YtDlpExtractor: VideoSiteExtractor {
 
     /// Resolve a deferred yt-dlp quality to its current, usually short-lived media URL.
     /// This is intended for external players; the Agent remains the preferred download path.
-    static func resolveTemporaryMediaURL(pageURL: URL, formatSelector: String) async throws -> URL {
+    static func resolveTemporaryMediaURL(pageURL: URL, formatSelector: String, timeout: TimeInterval = 90) async throws -> URL {
         guard pageURL.scheme?.lowercased() == "https",
               pageURL.host != nil,
               isSafeFormatSelector(formatSelector) else {
@@ -45,7 +45,7 @@ struct YtDlpExtractor: VideoSiteExtractor {
         let result = try await SubprocessRunner.run(
             executable: URL(fileURLWithPath: ytDlpPath),
             arguments: ["--no-playlist", "--no-warnings", "--get-url", "--format", formatSelector, pageURL.absoluteString],
-            timeout: 90
+            timeout: timeout
         )
         guard result.exitStatus == 0 else {
             let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
