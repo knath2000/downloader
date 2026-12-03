@@ -617,3 +617,16 @@ For normal DoodStream domains:
 - Focused tests passed 33/33. Live extraction resolved `STREAMTAPE · Video`; the one-byte media probe returned HTTP 206 and `video/mp4`.
 - Verified installer: `LustreStudio-2.2.7-build10-unsigned.dmg`, SHA-256 `5c43314f4fdb0ea07e66f903d302f053c0c738b10216a9d8cddc8ea406855870`.
 - Full details: `docs/SESSION_2026_08_20_STREAMTAPE_RESOLUTION_DMG.md`.
+
+## 2026-12-03 — Download speed optimizations: Lulu probe-up, forced range probes, progressive yt-dlp handoff
+
+- Implemented the pending download-speed plan across the Agent and app. Agent commits `f4f1512` and `fa2349a`; app commits `9af88ff` and `5be1fe3`.
+- LuluStream HLS now starts at one worker and probes a second after three successful segments. Any 429/403 permanently cancels the probe and drops back to one worker. `AdaptiveConcurrencyController` gained a one-shot `maxLimit`/`probeUpAfterSegments` mode; rate-limit signals set `didReduce` even when the limit is already at the floor so a pending probe cannot fire afterward.
+- The range scheduler now probes `bytes=0-1023` even when `Accept-Ranges` is absent, logs the header/status/`Content-Range`, and uses larger chunks for files above 2 GiB and 8 GiB.
+- New Agent config keys: `hls.luluProbeUpEnabled` (true), `hls.luluMaxWorkers` (2), `hls.segmentWorkers` (0), `hls.vidaraURLSessionEnabled` (false), `hls.pmvhavenURLSessionEnabled` (false), `download.ytDlpFragments` (8). `download.maxConnectionsPerHost` now defaults to 16.
+- Generic yt-dlp materialization uses the configured fragment concurrency and `--continue`; `lustre bench --ranges N` measures real range fan-out.
+- The app resolves a deferred yt-dlp quality to one progressive HTTPS URL at queue time (45 s cap) and hands it to the Agent as an assisted `.direct` resolution. `+` selectors, manifests, and non-PornHub sources for the PornHub provider are rejected; failures keep the existing yt-dlp fallback.
+- Vidara/PMVHaven URLSession routing ships default-off pending live A/B; ffmpeg remains the fallback.
+- Verification: Agent targeted suites 70/70; app progressive-handoff tests 4/4; debug and release builds passed. The full Agent suite still hangs in the pre-existing `PornHubAuthTests.testHelperOutputCapAndTimeoutTerminateChild`; the app full suite has 12 pre-existing shared-state failures.
+- Deployed `LustreStudio 2.2.8 (build 19)` to `/Applications`; Agent Runtime 19 is running.
+- Full details: `docs/SESSION_2026_12_03_DOWNLOAD_SPEED_OPTIMIZATIONS.md`.

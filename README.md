@@ -58,6 +58,21 @@ brew install ffmpeg
 LustreStudio supports downloads to a local folder and uploads to Mega. Remote
 destinations backed by `rclone` are not supported.
 
+## Download acceleration
+
+The bundled Lustre Agent downloads direct media with a parallel byte-range scheduler when the
+provider honors range requests. It probes a small range even when `Accept-Ranges` is missing,
+recycles slow connections, and records per-host range support. HLS providers use bounded
+URLSession segment workers; LuluStream starts at one worker and may probe a second, permanently
+falling back to one on a 429/403. Deferred yt-dlp qualities that resolve to one progressive HTTPS
+file are handed to the range scheduler at queue time; yt-dlp remains the fallback for manifests,
+multi-stream formats, and cookie-dependent sources.
+
+Tuning keys live in the Agent's `agent_config.json` and are available through `lustre config`:
+`download.maxConnectionsPerHost`, `hls.luluProbeUpEnabled`, `hls.luluMaxWorkers`,
+`hls.segmentWorkers`, `hls.vidaraURLSessionEnabled`, `hls.pmvhavenURLSessionEnabled`, and
+`download.ytDlpFragments`.
+
 ## First Launch
 
 The Home tab shows a Setup panel when LustreStudio finds missing tools.

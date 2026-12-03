@@ -7,6 +7,22 @@
 
 ---
 
+## ✅ LATEST MILESTONE — Download Speed Optimizations (2026-12-03)
+
+**App:** `LustreStudio 2.2.8 (build 19)` installed at `/Applications`
+**Agent:** LustreCLI commits `f4f1512`, `fa2349a`; app commits `9af88ff`, `5be1fe3`
+
+- **LuluStream HLS probe-up:** starts at 1 worker, probes to 2 after 3 successful segments, and permanently falls back to 1 on the first 429/403.
+- **Forced range probing:** the scheduler probes `bytes=0-1023` even without `Accept-Ranges`, logs the probe result, and uses larger chunks for very large files.
+- **Progressive yt-dlp handoff:** deferred yt-dlp qualities resolve to one direct HTTPS URL at queue time and download through the parallel range scheduler; `+` selectors, manifests, and cookie-dependent cases fall back to yt-dlp.
+- **Config:** `hls.luluProbeUpEnabled`, `hls.luluMaxWorkers`, `hls.segmentWorkers`, `hls.vidaraURLSessionEnabled`, `hls.pmvhavenURLSessionEnabled`, `download.ytDlpFragments`; `download.maxConnectionsPerHost` now defaults to 16.
+- **Benchmark:** `lustre bench <url> ... --ranges N` measures real range fan-out.
+- **Verification:** Agent targeted suites 70/70; app progressive-handoff tests 4/4; debug/release builds passed. The full Agent suite still hangs in the pre-existing PornHub helper-process test, and the app full suite retains 12 pre-existing shared-state failures.
+- **Details:** `docs/SESSION_2026_12_03_DOWNLOAD_SPEED_OPTIMIZATIONS.md`.
+
+---
+
+
 ## ✅ COMPLETED: Top 3 Highest Impact Audit Items
 
 ### 1. Unified EmptyStateView Component
