@@ -325,7 +325,7 @@ struct HomeCompactQueueRow: View, Equatable {
             actions.append(AppContextMenuAction("Retry", systemImage: "arrow.clockwise", action: retry))
         }
         if canStartNow {
-            actions.append(AppContextMenuAction("Start Now", systemImage: "bolt.fill", action: startNow))
+            actions.append(AppContextMenuAction("Force Start", systemImage: "bolt.fill", action: startNow))
         }
         actions.append(AppContextMenuAction("Show Source", systemImage: "safari", action: showSource))
         if let sourcePageURL = item.sourcePageURL {

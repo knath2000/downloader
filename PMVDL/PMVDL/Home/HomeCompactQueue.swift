@@ -800,7 +800,7 @@ struct HomeCompactQueue: View {
     }
 
     private func startNow(_ item: DownloadQueueItem) {
-        guard queue.startNow(item, seedboxWebdavPassword: "") else { return }
+        guard queue.forceStart(item, seedboxWebdavPassword: "") else { return }
     }
 
     private func showInFinder(_ item: DownloadQueueItem) {

@@ -200,7 +200,7 @@ struct DownloadQueueViewNew: View {
                                         onPause: { queue.pause(item) },
                                         onResume: { resume(item) },
                                         onRetry: { retry(item) },
-                                        onStartNow: { startNow(item) },
+                                        onStartNow: { forceStart(item) },
                                         onMoveToFront: { moveToFront(item) },
                                         onShowInFinder: { showInFinder(item) },
                                         onShowSource: { showSource(item) },
@@ -387,8 +387,8 @@ struct DownloadQueueViewNew: View {
         }
     }
 
-    private func startNow(_ item: DownloadQueueItem) {
-        guard queue.startNow(item, seedboxWebdavPassword: seedboxWebdavPassword) else { return }
+    private func forceStart(_ item: DownloadQueueItem) {
+        guard queue.forceStart(item, seedboxWebdavPassword: seedboxWebdavPassword) else { return }
     }
 
     private func queueIndex(for item: DownloadQueueItem) -> Int? {
@@ -785,12 +785,17 @@ private struct DownloadQueueRow: View {
             switch item.status {
             case .pending:
                 if canStartNow {
-                    DownloadRowButton("Start Now", systemImage: "bolt.fill", tint: Theme.gold, isProminent: true, action: onStartNow)
+                    DownloadRowButton("Force Start", systemImage: "bolt.fill", tint: Theme.gold, isProminent: true, action: onStartNow)
                 } else {
                     DownloadRowButton("Move Front", systemImage: "forward.fill", tint: Theme.lavender, action: onMoveToFront)
                 }
                 DownloadRowButton("Cancel", systemImage: "xmark", tint: Theme.textSecondary, action: onRemove)
             case .waiting:
+                if canStartNow {
+                    DownloadRowButton("Force Start", systemImage: "bolt.fill", tint: Theme.gold, isProminent: true, action: onStartNow)
+                } else {
+                    DownloadRowButton("Move Front", systemImage: "forward.fill", tint: Theme.lavender, action: onMoveToFront)
+                }
                 DownloadRowButton("Pause", systemImage: "pause.fill", tint: Theme.textSecondary, action: onPause)
                 DownloadRowButton("Cancel", systemImage: "xmark", tint: Theme.textSecondary, action: onRemove)
             case .downloading, .verifying, .uploading:
@@ -881,7 +886,7 @@ private struct DownloadQueueRow: View {
             actions.append(AppContextMenuAction("Retry", systemImage: "arrow.clockwise", isEnabled: item.retryPayload != nil, action: onRetry))
         }
         if canStartNow {
-            actions.append(AppContextMenuAction("Start Now", systemImage: "bolt.fill", action: onStartNow))
+            actions.append(AppContextMenuAction("Force Start", systemImage: "bolt.fill", action: onStartNow))
         }
         actions.append(AppContextMenuAction("Show Source", systemImage: "safari", action: onShowSource))
         actions.append(AppContextMenuAction("Show in Finder", systemImage: "folder", action: onShowInFinder))

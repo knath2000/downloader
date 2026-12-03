@@ -76,6 +76,40 @@ extension LustreAgentAssistedResolution {
         )
     }
 
+    /// The app can resolve Eporner through yt-dlp before queueing, but the Agent has no
+    /// Eporner resolver and would otherwise run a second yt-dlp metadata pass and then
+    /// download through yt-dlp. Hand the selected media URL over so the Agent can use the
+    /// direct range scheduler (or the URLSession HLS worker path) instead. The Agent drops
+    /// this assisted URL and re-resolves once if it has expired.
+    static func epornerResolved(
+        mediaURLString: String,
+        sourcePageURL: String,
+        headers: [String: String]?,
+        isHLS: Bool,
+        title: String?,
+        resolutionMethod: String?
+    ) -> LustreAgentAssistedResolution? {
+        guard let sourceURL = URL(string: sourcePageURL),
+              let sourceHost = sourceURL.host?.lowercased(),
+              sourceHost == "eporner.com" || sourceHost.hasSuffix(".eporner.com"),
+              mediaURLString != sourcePageURL,
+              let mediaURL = URL(string: mediaURLString),
+              mediaURL.scheme?.lowercased() == "https" else { return nil }
+        let lowercased = mediaURLString.lowercased()
+        let extensionName = mediaURL.pathExtension.lowercased()
+        let hasMediaShape = isHLS
+            ? lowercased.contains(".m3u8")
+            : ["mp4", "m4v", "mov", "webm", "mkv"].contains(extensionName) || lowercased.contains(".mp4")
+        guard hasMediaShape else { return nil }
+        return LustreAgentAssistedResolution(
+            mediaURL: mediaURL,
+            headers: headers ?? [:],
+            mediaKind: isHLS ? .hls : .direct,
+            title: title,
+            resolutionMethod: resolutionMethod ?? "Eporner app resolution"
+        )
+    }
+
     /// A job created from a bare media link (see `DirectMediaExtractor`) has no page the Agent
     /// could resolve, so hand the file over verbatim. Returns nil for page-based jobs, which keep
     /// their normal provider resolution.
@@ -115,6 +149,7 @@ enum LustreAgentProvider {
             || identity.contains("luluvido") || identity.contains("lplaygo") { return "luluStream" }
         if identity.contains("streamcash") { return "streamCash" }
         if identity.contains("vidara") { return "vidara" }
+        if identity.contains("eporner") { return "eporner" }
         if identity.contains("pornhub") { return "pornhub" }
         return "direct"
     }
@@ -529,6 +564,41 @@ final class LustreAgentController: ObservableObject {
             do {
                 _ = try await LustreAgentClient().apply(action, id: id)
                 await refresh()
+            } catch {
+                DownloadQueue.shared.fail(id: id, message: error.localizedDescription)
+            }
+        }
+    }
+
+    /// Starts a queued Agent job immediately, bypassing the Agent's normal
+    /// concurrency limit. Falls back to re-creating the job when the Agent has
+    /// not received it yet (for example during app launch).
+    func forceStart(id: UUID, payload: DownloadRetryPayload, title: String) {
+        DownloadQueue.shared.update(id: id, status: .waiting, progress: 0, message: "Force starting…")
+        Task {
+            do {
+                _ = try await LustreAgentClient().apply(.forceStart, id: id)
+                await refresh()
+            } catch LustreAgentClientError.http(404, _) {
+                DownloadQueue.shared.update(
+                    id: id,
+                    status: .waiting,
+                    progress: 0,
+                    message: "Restoring job in background Agent…"
+                )
+                await enqueue(
+                    id: id,
+                    sourcePageURL: payload.sourcePageURL,
+                    title: title,
+                    preferredQualityLabel: payload.preferredQualityLabel,
+                    target: payload.target
+                )
+                do {
+                    _ = try await LustreAgentClient().apply(.forceStart, id: id)
+                    await refresh()
+                } catch {
+                    DownloadQueue.shared.fail(id: id, message: error.localizedDescription)
+                }
             } catch {
                 DownloadQueue.shared.fail(id: id, message: error.localizedDescription)
             }

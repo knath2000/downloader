@@ -302,6 +302,13 @@ struct HomeView: View {
                 title: title,
                 resolutionMethod: target.resolutionMethod ?? source.resolutionMethod,
                 provider: LustreAgentProvider.identifier(for: result.url)
+            ) ?? LustreAgentAssistedResolution.epornerResolved(
+                mediaURLString: target.url,
+                sourcePageURL: result.url,
+                headers: target.headers ?? source.headers,
+                isHLS: target.kind == .hlsManifest,
+                title: title,
+                resolutionMethod: target.resolutionMethod ?? source.resolutionMethod
             )
             return BatchDownloadJob(
                 url: target.url,
@@ -1259,6 +1266,13 @@ struct HomeView: View {
             title: source.title,
             resolutionMethod: quality.resolutionMethod,
             provider: LustreAgentProvider.identifier(for: result.url)
+        ) ?? LustreAgentAssistedResolution.epornerResolved(
+            mediaURLString: quality.url,
+            sourcePageURL: result.url,
+            headers: quality.headers,
+            isHLS: quality.kind == .hlsManifest,
+            title: source.title,
+            resolutionMethod: quality.resolutionMethod
         )
         DownloadJobRunner.shared.queue(
             sourcePageURL: result.url,

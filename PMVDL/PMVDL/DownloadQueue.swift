@@ -93,6 +93,12 @@ enum DownloadQueueManualStartPolicy {
     static func canStartNow(_ item: DownloadQueueItem, isPro: Bool) -> Bool {
         isPro && (item.status == .pending || item.status == .waiting) && item.retryPayload != nil
     }
+
+    /// Force Start is the same manual-start eligibility check, but the runner is
+    /// allowed to bypass the normal concurrency limit so the job starts immediately.
+    static func canForceStart(_ item: DownloadQueueItem, isPro: Bool) -> Bool {
+        canStartNow(item, isPro: isPro)
+    }
 }
 
 enum DownloadAutomaticRetryPolicy {
@@ -541,10 +547,41 @@ class DownloadQueue: ObservableObject {
         guard let current = self.item(id: item.id),
               DownloadQueueManualStartPolicy.canStartNow(current, isPro: ProFeatureGate.isPro),
               let payload = current.retryPayload else { return false }
+        if current.isAgentOwned {
+            return forceStart(current, seedboxWebdavPassword: seedboxWebdavPassword)
+        }
         DownloadJobRunner.shared.startQueuedNow(
             queueId: current.id,
             payload: payload,
             seedboxWebdavPassword: seedboxWebdavPassword
+        )
+        return true
+    }
+
+    /// Starts a queued item immediately, bypassing the normal concurrency limit.
+    ///
+    /// Agent-owned jobs are force-started through the background Agent, which
+    /// already supports an explicit `forceStart` action. Legacy in-process jobs
+    /// are started directly instead of waiting for `processNextIfNeeded()` to
+    /// observe a free slot.
+    @discardableResult
+    func forceStart(_ item: DownloadQueueItem, seedboxWebdavPassword: String) -> Bool {
+        guard let current = self.item(id: item.id),
+              DownloadQueueManualStartPolicy.canForceStart(current, isPro: ProFeatureGate.isPro),
+              let payload = current.retryPayload else { return false }
+        if current.isAgentOwned {
+            LustreAgentController.shared.forceStart(
+                id: current.id,
+                payload: payload,
+                title: current.displayTitle ?? payload.resolution.title
+            )
+            return true
+        }
+        DownloadJobRunner.shared.startQueuedNow(
+            queueId: current.id,
+            payload: payload,
+            seedboxWebdavPassword: seedboxWebdavPassword,
+            force: true
         )
         return true
     }

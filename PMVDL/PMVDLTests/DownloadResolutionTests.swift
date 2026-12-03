@@ -1093,3 +1093,60 @@ final class LustreAgentLuluStreamTests: XCTestCase {
         XCTAssertEqual(assisted.mediaKind, .hls)
     }
 }
+
+final class LustreAgentEpornerTests: XCTestCase {
+    func testProviderIdentifierRecognizesEporner() {
+        XCTAssertEqual(
+            LustreAgentProvider.identifier(for: "https://www.eporner.com/video-abc/example/"),
+            "eporner"
+        )
+        XCTAssertEqual(LustreAgentProvider.identifier(for: "Eporner"), "eporner")
+    }
+
+    func testEpornerDirectMediaGetsAssistedResolution() throws {
+        let mediaURL = "https://cdn.eporner.com/video/abc/1080p.mp4?hash=token"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.epornerResolved(
+            mediaURLString: mediaURL,
+            sourcePageURL: "https://www.eporner.com/video-abc/example/",
+            headers: ["Referer": "https://www.eporner.com/", "User-Agent": "UA"],
+            isHLS: false,
+            title: "Example",
+            resolutionMethod: "yt-dlp"
+        ))
+        XCTAssertEqual(assisted.mediaURL.absoluteString, mediaURL)
+        XCTAssertEqual(assisted.mediaKind, .direct)
+        XCTAssertEqual(assisted.headers["Referer"], "https://www.eporner.com/")
+    }
+
+    func testEpornerHLSGetsAssistedResolution() throws {
+        let mediaURL = "https://cdn.eporner.com/video/abc/master.m3u8?hash=token"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.epornerResolved(
+            mediaURLString: mediaURL,
+            sourcePageURL: "https://www.eporner.com/video-abc/example/",
+            headers: nil,
+            isHLS: true,
+            title: nil,
+            resolutionMethod: nil
+        ))
+        XCTAssertEqual(assisted.mediaKind, .hls)
+    }
+
+    func testEpornerAssistedResolutionRejectsPageURLAndOtherHosts() {
+        XCTAssertNil(LustreAgentAssistedResolution.epornerResolved(
+            mediaURLString: "https://www.eporner.com/video-abc/example/",
+            sourcePageURL: "https://www.eporner.com/video-abc/example/",
+            headers: nil,
+            isHLS: false,
+            title: nil,
+            resolutionMethod: nil
+        ))
+        XCTAssertNil(LustreAgentAssistedResolution.epornerResolved(
+            mediaURLString: "https://cdn.example.com/video.mp4",
+            sourcePageURL: "https://example.com/watch/abc",
+            headers: nil,
+            isHLS: false,
+            title: nil,
+            resolutionMethod: nil
+        ))
+    }
+}

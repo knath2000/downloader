@@ -215,7 +215,12 @@ final class DownloadJobRunner {
         enqueueExisting(queueId: queueId, payload: payload, seedboxWebdavPassword: seedboxWebdavPassword, refreshSource: true)
     }
 
-    func startQueuedNow(queueId: UUID, payload: DownloadRetryPayload, seedboxWebdavPassword: String) {
+    func startQueuedNow(
+        queueId: UUID,
+        payload: DownloadRetryPayload,
+        seedboxWebdavPassword: String,
+        force: Bool = false
+    ) {
         guard let item = DownloadQueue.shared.item(id: queueId),
               DownloadQueueManualStartPolicy.canStartNow(item, isPro: ProFeatureGate.isPro) else { return }
         cancelScheduledRetry(queueId: queueId)
@@ -224,7 +229,11 @@ final class DownloadJobRunner {
         DownloadQueue.shared.clearAutomaticRetryDelay(id: queueId)
         DownloadQueue.shared.update(id: queueId, status: .waiting, progress: 0, message: "Waiting to start…")
         queuedRuns[queueId] = QueuedRun(payload: payload, seedboxWebdavPassword: seedboxWebdavPassword, refreshSource: true)
-        processNextIfNeeded()
+        if force {
+            startQueued(queueId: queueId)
+        } else {
+            processNextIfNeeded()
+        }
     }
 
     func startQueuedWithFreshSource(queueId: UUID, payload: DownloadRetryPayload, seedboxWebdavPassword: String) {
@@ -393,6 +402,13 @@ final class DownloadJobRunner {
             isHLS: resolution.mediaKind == .hls,
             title: resolution.title,
             sourcePageURL: resolution.result.url
+        ) ?? LustreAgentAssistedResolution.epornerResolved(
+            mediaURLString: resolution.finalUrl,
+            sourcePageURL: resolution.result.url,
+            headers: resolution.headers,
+            isHLS: resolution.mediaKind == .hls,
+            title: resolution.title,
+            resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod
         )
         DownloadQueue.shared.addAgentOwned(
             id: id,
@@ -447,7 +463,8 @@ final class DownloadJobRunner {
     }
 
     private func startQueued(queueId: UUID) {
-        guard let queuedRun = queuedRuns.removeValue(forKey: queueId) else { return }
+        guard !startingQueueIDs.contains(queueId), runningTasks[queueId] == nil,
+              let queuedRun = queuedRuns.removeValue(forKey: queueId) else { return }
         startingQueueIDs.insert(queueId)
         Task { @MainActor in
             _ = await self.runRegistered(

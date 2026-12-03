@@ -189,13 +189,20 @@ final class DownloadQueueProjectionTests: XCTestCase {
 
         XCTAssertTrue(DownloadQueueManualStartPolicy.canStartNow(item, isPro: true))
         XCTAssertFalse(DownloadQueueManualStartPolicy.canStartNow(item, isPro: false))
+        XCTAssertTrue(DownloadQueueManualStartPolicy.canForceStart(item, isPro: true))
+        XCTAssertFalse(DownloadQueueManualStartPolicy.canForceStart(item, isPro: false))
 
+        item.status = .waiting
+        item.agentOwned = true
+        XCTAssertTrue(DownloadQueueManualStartPolicy.canForceStart(item, isPro: true))
+
+        item.agentOwned = false
         item.retryPayload = nil
-        XCTAssertFalse(DownloadQueueManualStartPolicy.canStartNow(item, isPro: true))
+        XCTAssertFalse(DownloadQueueManualStartPolicy.canForceStart(item, isPro: true))
 
         item.retryPayload = payload
         item.status = .paused
-        XCTAssertFalse(DownloadQueueManualStartPolicy.canStartNow(item, isPro: true))
+        XCTAssertFalse(DownloadQueueManualStartPolicy.canForceStart(item, isPro: true))
     }
 
     func testHomeQueueCountsUseNonTerminalVisibleItemsAsRemaining() {

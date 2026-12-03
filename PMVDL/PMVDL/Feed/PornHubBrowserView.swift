@@ -1406,6 +1406,13 @@ struct PornHubBrowserWebView: NSViewRepresentable {
                 title: item.title,
                 resolutionMethod: quality.resolutionMethod,
                 provider: provider
+            ) ?? LustreAgentAssistedResolution.epornerResolved(
+                mediaURLString: quality.url,
+                sourcePageURL: item.url,
+                headers: quality.headers,
+                isHLS: quality.kind == .hlsManifest,
+                title: item.title,
+                resolutionMethod: quality.resolutionMethod
             )
             _ = DownloadJobRunner.shared.queue(
                 sourcePageURL: item.url,
