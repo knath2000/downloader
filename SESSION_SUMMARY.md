@@ -654,3 +654,9 @@ For normal DoodStream domains:
 - The first badge fix stopped the duplicate title badge but also hid badges on some cards because the card-root selector was too PornHub-specific.
 - Replaced it with a generic resolution: climb from the matching anchor to the nearest known card root or the first ancestor containing a real visual, then attach the badge to the thumbnail container. This keeps badges visible on AllPornStream, HQPorner, and Eporner while still preventing title badges.
 - Deployed `LustreStudio 2.2.11 (build 22)` to `/Applications`.
+
+### Follow-up — badge moves to thumbnail top-left (2026-12-03)
+
+- AllPornStream thumbnails already use a top-right screenshot icon, so the green downloaded badge was moved to the thumbnail's top-left corner.
+- The badge still appears only on thumbnails, never beside titles.
+- Deployed `LustreStudio 2.2.12 (build 23)` to `/Applications`.

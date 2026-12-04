@@ -1008,7 +1008,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
       if (!document.getElementById("viddl-downloaded-style")) {
         const style = document.createElement("style");
         style.id = "viddl-downloaded-style";
-        style.textContent = '.viddl-downloaded-badge { position: absolute; top: 8px; right: 8px; z-index: 2147483647; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: #35d07f; color: #07150d; font: 700 15px -apple-system, BlinkMacSystemFont, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; }';
+        style.textContent = '.viddl-downloaded-badge { position: absolute; top: 8px; left: 8px; right: auto; z-index: 2147483647; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: #35d07f; color: #07150d; font: 700 15px -apple-system, BlinkMacSystemFont, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; }';
         document.head.appendChild(style);
       }
       decorate();

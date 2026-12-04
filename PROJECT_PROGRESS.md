@@ -9,10 +9,10 @@
 
 ## ✅ LATEST UI MILESTONE — PornHub feed badge fix (2026-12-03)
 
-**App:** `LustreStudio 2.2.11 (build 22)` installed at `/Applications`
+**App:** `LustreStudio 2.2.12 (build 23)` installed at `/Applications`
 
 - Removed the duplicate green downloaded checkmark beside PornHub browser feed titles.
-- The badge script now climbs to the nearest card/visual ancestor, appends to the thumbnail container only, deduplicates by viewkey/URL, and cleans up old title-area badges. Badges remain visible on all feed sites.
+- The badge script climbs to the nearest card/visual ancestor, appends to the thumbnail container only, deduplicates by viewkey/URL, and cleans up old title-area badges. Badges are positioned at the thumbnail top-left so they do not overlap provider screenshot controls.
 - Details: `docs/SESSION_2026_12_03_PORNHUB_BROWSER_BADGE.md`.
 
 ---

@@ -36,7 +36,8 @@ two badges for the same video.
 
 ## Verification
 
+- The badge is positioned at the thumbnail top-left so it does not overlap provider-owned top-right controls (e.g. AllPornStream screenshot icons).
 - App Debug build passed.
-- Deployed `LustreStudio 2.2.11 (build 22)` to `/Applications`.
+- Deployed `LustreStudio 2.2.12 (build 23)` to `/Applications`.
 - Manual check: reload each feed site and confirm the green badge appears only in the thumbnail's
-  top-right corner, never beside the title.
+  top-left corner, never beside the title and never over the provider's top-right screenshot icon.
