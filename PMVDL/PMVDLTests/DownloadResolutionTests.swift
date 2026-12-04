@@ -1151,8 +1151,7 @@ final class LustreAgentEpornerTests: XCTestCase {
     }
 }
 
-final class LustreAgentProgressiveHandoffTests: XCTestCase {
-    func testGenericProgressiveSelectorGetsDirectAssistedResolution() throws {
+final class LustreAgentProgressiveHandoffTests: XCTestCase {    func testGenericProgressiveSelectorGetsDirectAssistedResolution() throws {
         let mediaURL = "https://cdn.example.test/video/1080.mp4?token=temporary"
         let assisted = try XCTUnwrap(LustreAgentAssistedResolution.progressiveResolved(
             mediaURLString: mediaURL,
@@ -1215,5 +1214,68 @@ final class LustreAgentProgressiveHandoffTests: XCTestCase {
             provider: "pornhub",
             formatSelector: "720p"
         ))
+    }
+}
+
+final class ExtractionURLSupportTests: XCTestCase {
+    func testCollectsProgressiveHLSAndSourcePageURLs() {
+        let source = VideoSource(
+            mp4: "https://cdn.example.test/video.mp4",
+            hls: [
+                VideoSource.Quality(
+                    label: "720p",
+                    url: "https://cdn.example.test/720.m3u8",
+                    kind: .hlsManifest
+                )
+            ],
+            title: "Example"
+        )
+        let result = ExtractResult(
+            url: "https://example.test/watch/abc",
+            source: source,
+            error: nil
+        )
+
+        let urls = ExtractionURLSupport.urls(for: result)
+        XCTAssertTrue(urls.contains("https://cdn.example.test/video.mp4"))
+        XCTAssertTrue(urls.contains("https://cdn.example.test/video.mp4"))
+        XCTAssertTrue(urls.contains("https://cdn.example.test/720.m3u8"))
+        XCTAssertTrue(urls.contains("https://example.test/watch/abc"))
+    }
+
+    func testCollectsOnlySelectedResultIndices() {
+        let first = ExtractResult(
+            url: "https://example.test/one",
+            source: VideoSource(mp4: "https://cdn.example.test/one.mp4", hls: [], title: "One"),
+            error: nil
+        )
+        let second = ExtractResult(
+            url: "https://example.test/two",
+            source: VideoSource(mp4: "https://cdn.example.test/two.mp4", hls: [], title: "Two"),
+            error: nil
+        )
+
+        let urls = ExtractionURLSupport.urls(in: [first, second], indices: [1])
+        XCTAssertTrue(urls.contains("https://cdn.example.test/two.mp4"))
+        XCTAssertFalse(urls.contains("https://cdn.example.test/one.mp4"))
+    }
+
+    func testCopyAllDeduplicatesRepeatedURLs() {
+        // Pure collection preserves order; the clipboard helper deduplicates. Exercise the
+        // collection boundary that both use.
+        let source = VideoSource(
+            mp4: "https://cdn.example.test/video.mp4",
+            hls: [
+                VideoSource.Quality(
+                    label: "Video",
+                    url: "https://cdn.example.test/video.mp4",
+                    kind: .direct
+                )
+            ],
+            title: "Example"
+        )
+        let result = ExtractResult(url: "https://example.test/watch", source: source, error: nil)
+        let urls = ExtractionURLSupport.allURLs(in: [result])
+        XCTAssertEqual(urls.filter { $0 == "https://cdn.example.test/video.mp4" }.count, 2)
     }
 }

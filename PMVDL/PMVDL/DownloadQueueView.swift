@@ -1310,6 +1310,13 @@ private struct DownloadDiagnosticSheet: View {
                     Text("Download Diagnostics")
                         .font(.headline)
                     Spacer()
+                    Button {
+                        ClipboardManager.copyAll([item.url])
+                        ToastQueue.shared.success("Copied source URL")
+                    } label: {
+                        Label("Copy All URLs", systemImage: "doc.on.doc")
+                    }
+                    .buttonStyle(.bordered)
                     Button("Done") { dismiss() }
                 }
 

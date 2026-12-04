@@ -15,6 +15,7 @@ struct ExtractionModalView: View {
     let queueAllWhenReady: Bool
     let canRetryFailed: Bool
     let isYtDlpReady: Bool
+    @Binding var selectedResultIndices: Set<Int>
     let localState: (String) -> UploadState?
     let megaState: (String) -> UploadState?
     let onAddURL: () -> Void
@@ -24,6 +25,8 @@ struct ExtractionModalView: View {
     let onMega: (VideoQualityChoice) -> Void
     let onMultiple: (VideoQualityChoice, Set<CloudTarget>) -> Void
     let onQueue: (VideoQualityChoice, CloudTarget) -> Void
+    let onDownloadSelected: () -> Void
+    let onQueueSelected: () -> Void
     let onBatchDownload: () -> Void
     let onBatchQueue: () -> Void
 
@@ -80,6 +83,23 @@ struct ExtractionModalView: View {
 
     private var usesLightweightResultRows: Bool {
         false
+    }
+
+    private var selectableResultIndices: Set<Int> {
+        Set(results.indices.filter { results[$0].source != nil })
+    }
+
+    private var selectedCount: Int {
+        selectedResultIndices.intersection(selectableResultIndices).count
+    }
+
+    private var allSelectableSelected: Bool {
+        let selectable = selectableResultIndices
+        return !selectable.isEmpty && selectable.isSubset(of: selectedResultIndices)
+    }
+
+    private var copyAllURLs: [String] {
+        ExtractionURLSupport.allURLs(in: results)
     }
 
     var body: some View {
@@ -152,8 +172,16 @@ struct ExtractionModalView: View {
                                     ),
                                     isRetrying: retryingResultIndices.contains(resultIndex),
                                     usesLightweightThumbnail: usesLightweightResultRows,
+                                    isSelected: selectedResultIndices.contains(resultIndex),
                                     localState: localState,
                                     megaState: megaState,
+                                    onToggleSelection: {
+                                        if selectedResultIndices.contains(resultIndex) {
+                                            selectedResultIndices.remove(resultIndex)
+                                        } else {
+                                            selectedResultIndices.insert(resultIndex)
+                                        }
+                                    },
                                     onRetry: { onRetry(resultIndex) },
                                     onLocal: onLocal,
                                     onMega: onMega,
@@ -177,74 +205,128 @@ struct ExtractionModalView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            statusPill
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                statusPill
 
-            Text(subtitle)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 6)
 
-            if !isLoading, canRetryFailed {
+                if !isLoading, canRetryFailed {
+                    Button {
+                        onRetryFailed()
+                    } label: {
+                        Label("Retry Failed", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+
+                if selectedCount > 0 {
+                    batchTargetPicker
+                    Button {
+                        onDownloadSelected()
+                    } label: {
+                        Label("Download Selected (\(selectedCount))", systemImage: batchTarget.icon)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(Theme.skyBlue)
+                    .disabled(isBatchSubmitting)
+                    .help("Download the checked videos")
+
+                    Button {
+                        onQueueSelected()
+                    } label: {
+                        Label("Queue Selected", systemImage: "clock.badge.plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(Theme.warning)
+                    .disabled(isBatchSubmitting)
+                    .help("Queue the checked videos")
+
+                    Button("Clear") {
+                        selectedResultIndices.removeAll()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                } else if batchQueuedCount > 0 {
+                    batchTargetPicker
+
+                    Button {
+                        onBatchDownload()
+                    } label: {
+                        if isBatchSubmitting {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.7)
+                            Text("Adding")
+                        } else {
+                            Label("Download All", systemImage: batchTarget.icon)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(Theme.skyBlue)
+                    .disabled(isBatchSubmitting)
+                    .help(isBatchSubmitting ? batchProgressText : batchTarget.homeBatchButtonTitle)
+
+                    Button {
+                        onBatchQueue()
+                    } label: {
+                        if queueAllWhenReady {
+                            Label("Will Queue All", systemImage: "clock.badge.checkmark")
+                        } else if isBatchSubmitting {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.7)
+                            Text("Queueing")
+                        } else {
+                            Label("Queue All", systemImage: "clock.badge.plus")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(Theme.warning)
+                    .disabled(isBatchSubmitting)
+                    .help(queueAllWhenReady ? "Queueing all downloads after extraction finishes" : "Queue all downloads for \(batchTarget.homeDisplayName)")
+                }
+
+                if !selectableResultIndices.isEmpty {
+                    Button {
+                        toggleSelectAll()
+                    } label: {
+                        Label(allSelectableSelected ? "Clear" : "Select All", systemImage: allSelectableSelected ? "xmark.circle" : "checkmark.circle")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(allSelectableSelected ? "Clear checked videos" : "Check every extracted video")
+                }
+
                 Button {
-                    onRetryFailed()
+                    let count = ClipboardManager.copyAll(copyAllURLs)
+                    if count > 0 {
+                        ToastQueue.shared.success("Copied \(count) URL\(count == 1 ? "" : "s")")
+                    } else {
+                        ToastQueue.shared.warning("No URLs to copy")
+                    }
                 } label: {
-                    Label("Retry Failed", systemImage: "arrow.clockwise")
+                    Label("Copy All URLs", systemImage: "doc.on.doc")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .disabled(copyAllURLs.isEmpty)
+                .help("Copy every extracted URL on its own line")
             }
-
-            if batchQueuedCount > 0 {
-                Picker("Batch target", selection: $batchTarget) {
-                    ForEach(DestinationAvailabilityPolicy.newJobTargets, id: \.self) { target in
-                        Label(target.homeDisplayName, systemImage: target.icon).tag(target)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 128)
-
-                Button {
-                    onBatchDownload()
-                } label: {
-                    if isBatchSubmitting {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.7)
-                        Text("Adding")
-                    } else {
-                        Label("Download All", systemImage: batchTarget.icon)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .tint(Theme.skyBlue)
-                .disabled(isBatchSubmitting)
-                .help(isBatchSubmitting ? batchProgressText : batchTarget.homeBatchButtonTitle)
-
-                Button {
-                    onBatchQueue()
-                } label: {
-                    if queueAllWhenReady {
-                        Label("Will Queue All", systemImage: "clock.badge.checkmark")
-                    } else if isBatchSubmitting {
-                        ProgressView()
-                            .controlSize(.small)
-                            .scaleEffect(0.7)
-                        Text("Queueing")
-                    } else {
-                        Label("Queue All", systemImage: "clock.badge.plus")
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(Theme.warning)
-                .disabled(isBatchSubmitting)
-                .help(queueAllWhenReady ? "Queueing all downloads after extraction finishes" : "Queue all downloads for \(batchTarget.homeDisplayName)")
-            }
-
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -253,6 +335,24 @@ struct ExtractionModalView: View {
             RoundedRectangle(cornerRadius: 13)
                 .stroke(Theme.borderSubtle, lineWidth: 1)
         )
+    }
+
+    private var batchTargetPicker: some View {
+        Picker("Batch target", selection: $batchTarget) {
+            ForEach(DestinationAvailabilityPolicy.newJobTargets, id: \.self) { target in
+                Label(target.homeDisplayName, systemImage: target.icon).tag(target)
+            }
+        }
+        .labelsHidden()
+        .frame(width: 128)
+    }
+
+    private func toggleSelectAll() {
+        if allSelectableSelected {
+            selectedResultIndices.removeAll()
+        } else {
+            selectedResultIndices = selectableResultIndices
+        }
     }
 
     private var statusPill: some View {
@@ -298,8 +398,28 @@ struct ExtractionModalView: View {
     }
 }
 
-private struct ExtractionDisplayRow: Identifiable, Equatable {
-    let id: UUID
+/// Shared URL collection for extraction panes and copy-all controls.
+enum ExtractionURLSupport {
+    static func urls(for result: ExtractResult) -> [String] {
+        guard let source = result.source else { return [result.url] }
+        var urls = VideoResultPresentation.qualities(from: source).map(\.url)
+        urls.append(result.url)
+        return urls
+    }
+
+    static func allURLs(in results: [ExtractResult]) -> [String] {
+        results.flatMap(urls(for:))
+    }
+
+    static func urls(in results: [ExtractResult], indices: Set<Int>) -> [String] {
+        indices
+            .filter { results.indices.contains($0) }
+            .sorted()
+            .flatMap { urls(for: results[$0]) }
+    }
+}
+
+private struct ExtractionDisplayRow: Identifiable, Equatable {    let id: UUID
     let url: String
     let title: String
     let thumbnailURL: String?
@@ -426,8 +546,10 @@ private struct ExtractionResultRow: View {
     let row: ExtractionResultRowModel
     let isRetrying: Bool
     let usesLightweightThumbnail: Bool
+    let isSelected: Bool
     let localState: (String) -> UploadState?
     let megaState: (String) -> UploadState?
+    let onToggleSelection: () -> Void
     let onRetry: () -> Void
     let onLocal: (VideoQualityChoice) -> Void
     let onMega: (VideoQualityChoice) -> Void
@@ -469,6 +591,10 @@ private struct ExtractionResultRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 14) {
+                if result.source != nil {
+                    selectionToggle
+                }
+
                 thumbnail
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -522,6 +648,19 @@ private struct ExtractionResultRow: View {
                 selectedQualityID = presentation.recommendedQualityID
             }
         }
+    }
+
+    private var selectionToggle: some View {
+        Button(action: onToggleSelection) {
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(isSelected ? Theme.skyBlue : Theme.textSecondary.opacity(0.78))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 2)
+        .help(isSelected ? "Uncheck this video" : "Check this video for download")
+        .accessibilityLabel(isSelected ? "Uncheck video" : "Check video")
     }
 
     private var thumbnail: some View {

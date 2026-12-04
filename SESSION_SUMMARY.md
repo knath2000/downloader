@@ -630,3 +630,13 @@ For normal DoodStream domains:
 - Verification: Agent targeted suites 70/70; app progressive-handoff tests 4/4; debug and release builds passed. The full Agent suite still hangs in the pre-existing `PornHubAuthTests.testHelperOutputCapAndTimeoutTerminateChild`; the app full suite has 12 pre-existing shared-state failures.
 - Deployed `LustreStudio 2.2.8 (build 19)` to `/Applications`; Agent Runtime 19 is running.
 - Full details: `docs/SESSION_2026_12_03_DOWNLOAD_SPEED_OPTIMIZATIONS.md`.
+
+## 2026-12-03 — Extraction pane: stable close button, checkboxes, removal after queue, copy-all URLs
+
+- Fixed the extraction pane close `x` briefly disappearing when a download was added to the active queue. `AppModalOverlay` now renders close and copy-all controls as siblings of the modal surface with explicit z-ordering, so pane re-renders cannot remove or cover them.
+- Added `ClipboardManager.copyAll(_:)` (trim, dedupe, one URL per line) and wired a copy-all control into every URL-bearing `AppModalOverlay`: extraction results, active/queued/completed download modals, library detail, browser verification, download diagnostics, and the feed link-extraction window.
+- The extraction footer also has a labelled **Copy All URLs** button.
+- Added per-video checkboxes, **Select All/Clear**, and **Download Selected (N)** / **Queue Selected** actions. Successfully submitted checked rows are removed from the extraction pane; failed submissions remain visible for retry.
+- Added `ExtractionURLSupport` for media/source URL collection and 3 focused tests. App Debug build and tests passed.
+- Deployed `LustreStudio 2.2.9 (build 20)` to `/Applications`.
+- Details: `docs/SESSION_2026_12_03_EXTRACTION_PANE_SELECTION_COPY.md`.

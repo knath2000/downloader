@@ -10,6 +10,18 @@ struct ClipboardManager {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Copies every unique non-empty URL on its own line. Returns the number copied.
+    @discardableResult
+    static func copyAll(_ urls: [String]) -> Int {
+        var seen = Set<String>()
+        let unique = urls
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard !unique.isEmpty else { return 0 }
+        copy(unique.joined(separator: "\n"))
+        return unique.count
+    }
+
     /// Returns true if the URL looks like a video page (has a host and path).
     static func isLikelyVideoURL(_ url: String) -> Bool {
         guard let parsed = URL(string: url),

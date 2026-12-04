@@ -551,8 +551,17 @@ struct AppModalOverlay<Content: View>: View {
     /// Top reserve defaults to the titlebar/traffic-light clearance so callers
     /// no longer need to pass it. Content is always top-aligned.
     var reservedTopInset: CGFloat = AppShellSurfaceMetrics.appModalTitlebarClearance
+    /// When provided, the modal shows a "Copy All URLs" control in its top-right
+    /// chrome. The closure returns every URL visible in the pane.
+    var copyAllURLs: (() -> [String])? = nil
 
     @ViewBuilder let content: () -> Content
+
+    private var chromeReserve: CGFloat {
+        copyAllURLs == nil
+            ? AppShellSurfaceMetrics.appModalCloseButtonReserve
+            : AppShellSurfaceMetrics.appModalCloseButtonReserve + 38
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -562,55 +571,89 @@ struct AppModalOverlay<Content: View>: View {
                 .ignoresSafeArea()
                 .onTapGesture { dismiss() }
 
-            // Opaque-ish modal surface that owns the outer shell so modal
-            // bodies no longer paint their own translucent gradient.
-            content()
-                .padding(.trailing, AppShellSurfaceMetrics.appModalCloseButtonReserve)
-                .frame(
-                    width: AppShellSurfaceMetrics.appModalWidth(for: appState.windowSize, size: size),
-                    height: AppShellSurfaceMetrics.appModalAvailableHeight(
-                        for: appState.windowSize,
-                        reservedTopInset: reservedTopInset,
-                        reservedBottomInset: bottomNavClearance
+            // The surface and the top-right chrome are siblings so the close
+            // button cannot be removed or covered while pane content re-renders.
+            ZStack(alignment: .topTrailing) {
+                content()
+                    .padding(.trailing, chromeReserve)
+                    .frame(
+                        width: AppShellSurfaceMetrics.appModalWidth(for: appState.windowSize, size: size),
+                        height: AppShellSurfaceMetrics.appModalAvailableHeight(
+                            for: appState.windowSize,
+                            reservedTopInset: reservedTopInset,
+                            reservedBottomInset: bottomNavClearance
+                        )
                     )
-                )
-                .background(
-                    LinearGradient(
-                        colors: [
-                            Theme.surface0.opacity(AppShellSurfaceMetrics.appModalFillOpacity),
-                            Theme.surface1.opacity(AppShellSurfaceMetrics.appModalFillOpacity)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Theme.surface0.opacity(AppShellSurfaceMetrics.appModalFillOpacity),
+                                Theme.surface1.opacity(AppShellSurfaceMetrics.appModalFillOpacity)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: AppShellSurfaceMetrics.appModalCornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppShellSurfaceMetrics.appModalCornerRadius, style: .continuous)
-                        .stroke(Color.white.opacity(AppShellSurfaceMetrics.appModalOuterStrokeOpacity), lineWidth: 1)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppShellSurfaceMetrics.appModalCornerRadius, style: .continuous)
-                        .stroke(Color.white.opacity(AppShellSurfaceMetrics.appModalInnerHighlightOpacity), lineWidth: 1)
-                        .padding(1)
-                )
-                .shadow(
-                    color: Color.black.opacity(AppShellSurfaceMetrics.appModalShadowOpacity),
-                    radius: AppShellSurfaceMetrics.appModalShadowRadius,
-                    y: AppShellSurfaceMetrics.appModalShadowY
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {}
-                .overlay(alignment: .topTrailing) {
+                    .clipShape(RoundedRectangle(cornerRadius: AppShellSurfaceMetrics.appModalCornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppShellSurfaceMetrics.appModalCornerRadius, style: .continuous)
+                            .stroke(Color.white.opacity(AppShellSurfaceMetrics.appModalOuterStrokeOpacity), lineWidth: 1)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: AppShellSurfaceMetrics.appModalCornerRadius, style: .continuous)
+                            .stroke(Color.white.opacity(AppShellSurfaceMetrics.appModalInnerHighlightOpacity), lineWidth: 1)
+                            .padding(1)
+                    )
+                    .shadow(
+                        color: Color.black.opacity(AppShellSurfaceMetrics.appModalShadowOpacity),
+                        radius: AppShellSurfaceMetrics.appModalShadowRadius,
+                        y: AppShellSurfaceMetrics.appModalShadowY
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+
+                HStack(spacing: 8) {
+                    if let copyAllURLs {
+                        AppModalCopyAllButton(action: copyAllURLs)
+                    }
                     AppModalCloseButton(action: dismiss)
-                        .padding(.top, 12)
-                        .padding(.trailing, 12)
                 }
-                .padding(.top, reservedTopInset)
+                .padding(.top, 12)
+                .padding(.trailing, 12)
+                .zIndex(2)
+            }
+            .padding(.top, reservedTopInset)
         }
         .padding(AppShellSurfaceMetrics.appModalBackdropInset)
         .ignoresSafeArea()
         .onExitCommand(perform: dismiss)
+    }
+}
+
+/// Copies every URL supplied by the pane and reports the result via the toast queue.
+struct AppModalCopyAllButton: View {
+    let action: () -> [String]
+
+    var body: some View {
+        Button {
+            let count = ClipboardManager.copyAll(action())
+            if count > 0 {
+                ToastQueue.shared.success("Copied \(count) URL\(count == 1 ? "" : "s")")
+            } else {
+                ToastQueue.shared.warning("No URLs to copy")
+            }
+        } label: {
+            Image(systemName: "doc.on.doc")
+                .font(.system(size: 12, weight: .bold))
+                .frame(width: 30, height: 30)
+                .foregroundStyle(Theme.textSecondary)
+                .background(Theme.surface2.opacity(0.78), in: Circle())
+                .overlay(Circle().strokeBorder(Theme.borderSubtle, lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+        .contentShape(Circle())
+        .help("Copy all URLs in this pane")
+        .accessibilityLabel("Copy all URLs")
     }
 }
 

@@ -237,8 +237,10 @@ struct HomeView: View {
     }
 
     @State private var batchTarget: CloudTarget = .local
+    @State private var selectedExtractionResultIndices: Set<Int> = []
 
     private struct BatchDownloadJob {
+        let resultIndex: Int
         let url: String
         let sourcePageURL: String
         let qualityLabel: String
@@ -276,7 +278,7 @@ struct HomeView: View {
     }
 
     private func batchJobs(excludingExistingQueueItems: Bool) -> [BatchDownloadJob] {
-        results.compactMap { result in
+        results.enumerated().compactMap { resultIndex, result in
             guard let source = result.source,
                   let target = preferredBatchTarget(for: source) else {
                 return nil
@@ -311,6 +313,7 @@ struct HomeView: View {
                 resolutionMethod: target.resolutionMethod ?? source.resolutionMethod
             )
             return BatchDownloadJob(
+                resultIndex: resultIndex,
                 url: target.url,
                 sourcePageURL: result.url,
                 qualityLabel: target.label,
@@ -346,6 +349,26 @@ struct HomeView: View {
     private var currentBatchProgressText: String {
         guard isCurrentBatchSubmitting else { return "" }
         return activeBatchSubmission?.progressText ?? ""
+    }
+
+    private var extractionCopyURLs: [String] {
+        ExtractionURLSupport.allURLs(in: results)
+    }
+
+    private var selectedExtractionResults: [ExtractResult] {
+        selectedExtractionResultIndices
+            .filter { results.indices.contains($0) }
+            .sorted()
+            .map { results[$0] }
+    }
+
+    private var selectedExtractionCopyURLs: [String] {
+        ExtractionURLSupport.urls(in: results, indices: selectedExtractionResultIndices)
+    }
+
+    private var selectedBatchJobs: [BatchDownloadJob] {
+        batchJobs(excludingExistingQueueItems: false)
+            .filter { selectedExtractionResultIndices.contains($0.resultIndex) }
     }
 
     private var failedResultIndices: [Int] {
@@ -387,7 +410,8 @@ struct HomeView: View {
 
             if showResultsSheet {
                 AppModalOverlay(
-                    dismiss: { showResultsSheet = false }
+                    dismiss: { showResultsSheet = false },
+                    copyAllURLs: { extractionCopyURLs }
                 ) {
                     resultsSheet
                 }
@@ -395,7 +419,10 @@ struct HomeView: View {
             }
 
             if showActiveDownloadsSheet {
-                AppModalOverlay(dismiss: { showActiveDownloadsSheet = false }) {
+                AppModalOverlay(
+                    dismiss: { showActiveDownloadsSheet = false },
+                    copyAllURLs: { activeDownloadItems.map(\.url) }
+                ) {
                     HomeCompactQueue(
                         displayMode: .activeModal,
                         onUpgradeRequired: onUpgradeRequired,
@@ -406,7 +433,10 @@ struct HomeView: View {
             }
 
             if showQueuedDownloadsSheet {
-                AppModalOverlay(dismiss: { showQueuedDownloadsSheet = false }) {
+                AppModalOverlay(
+                    dismiss: { showQueuedDownloadsSheet = false },
+                    copyAllURLs: { queuedDownloadItems.map(\.url) }
+                ) {
                     HomeCompactQueue(
                         displayMode: .queuedModal,
                         onUpgradeRequired: onUpgradeRequired,
@@ -417,7 +447,10 @@ struct HomeView: View {
             }
 
             if showCompletedDownloadsSheet {
-                AppModalOverlay(dismiss: { showCompletedDownloadsSheet = false }) {
+                AppModalOverlay(
+                    dismiss: { showCompletedDownloadsSheet = false },
+                    copyAllURLs: { completedDownloadItems.map(\.url) }
+                ) {
                     HomeCompactQueue(
                         displayMode: .completedModal,
                         onUpgradeRequired: onUpgradeRequired,
@@ -428,9 +461,12 @@ struct HomeView: View {
             }
 
             if let request = verificationCoordinator.request {
-                AppModalOverlay(dismiss: {
-                    verificationCoordinator.finishVerification()
-                }) {
+                AppModalOverlay(
+                    dismiss: {
+                        verificationCoordinator.finishVerification()
+                    },
+                    copyAllURLs: { [request.url.absoluteString] }
+                ) {
                     ExtractionVerificationPane(
                         request: request,
                         onCompleted: {
@@ -804,6 +840,7 @@ struct HomeView: View {
             queueAllWhenReady: queueAllWhenExtractionCompletes,
             canRetryFailed: !retryableFailedResultIndices.isEmpty,
             isYtDlpReady: ScraperEngine.isYTDLPAvailable,
+            selectedResultIndices: $selectedExtractionResultIndices,
             localState: { tracker.localDownloads[$0] },
             megaState: { tracker.megaUploads[$0] },
             onAddURL: addURLFromResultsModal,
@@ -813,6 +850,8 @@ struct HomeView: View {
             onMega: { quality in Task { await startDownload(quality: quality, destinations: [.mega]) } },
             onMultiple: { quality, destinations in Task { await startDownload(quality: quality, destinations: destinations) } },
             onQueue: { quality, target in Task { await queueDownload(quality: quality, target: target) } },
+            onDownloadSelected: batchDownloadSelected,
+            onQueueSelected: batchQueueSelected,
             onBatchDownload: batchDownloadAll,
             onBatchQueue: requestBatchQueueAll
         )
@@ -914,6 +953,7 @@ struct HomeView: View {
         extractionTitleHints = [:]
         extractionThumbnailHints = [:]
         results = []
+        selectedExtractionResultIndices.removeAll()
         isLoading = true
         showResultsSheet = true
         loadProgress = ""
@@ -1150,9 +1190,23 @@ struct HomeView: View {
     }
 
     private func batchDownloadAll() {
-        let jobs = batchTargetJobs
+        guard let signature = currentBatchSignature else { return }
+        submitBatchDownload(jobs: batchTargetJobs, signature: signature, removeIndices: nil)
+    }
+
+    private func batchDownloadSelected() {
+        let indices = selectedExtractionResultIndices
+        let jobs = selectedBatchJobs
+        guard !jobs.isEmpty, let signature = batchSignature(for: jobs) else { return }
+        submitBatchDownload(jobs: jobs, signature: signature, removeIndices: indices)
+    }
+
+    private func submitBatchDownload(
+        jobs: [BatchDownloadJob],
+        signature: BatchSignature,
+        removeIndices: Set<Int>?
+    ) {
         guard !jobs.isEmpty,
-              let signature = currentBatchSignature,
               activeBatchSubmission?.signature != signature else { return }
         let selectedTarget = batchTarget
         let currentResults = results
@@ -1181,6 +1235,7 @@ struct HomeView: View {
             }
 
             let context = downloadJobContext
+            var submittedIndices = Set<Int>()
             for (index, job) in jobs.enumerated() {
                 do {
                     let resolution = try await DownloadResolver.resolve(
@@ -1193,6 +1248,7 @@ struct HomeView: View {
                         return
                     }
                     DownloadJobRunner.shared.start(resolution: resolution, target: selectedTarget, context: context)
+                    submittedIndices.insert(job.resultIndex)
                     await MainActor.run {
                         if var submission = activeBatchSubmission, submission.signature == signature {
                             submission.progressText = "\(selectedTarget.homeBatchButtonTitle) \(index + 1)/\(jobs.count)"
@@ -1202,6 +1258,13 @@ struct HomeView: View {
                 } catch {
                     tracker.projectFailure(url: job.url, target: selectedTarget, message: error.localizedDescription)
                     NotificationManager.shared.notifyUploadFailed(filename: job.uploadFileName, reason: error.localizedDescription)
+                }
+            }
+
+            if let removeIndices {
+                let successful = removeIndices.intersection(submittedIndices)
+                await MainActor.run {
+                    removeExtractionResults(at: successful)
                 }
             }
         }
@@ -1216,9 +1279,23 @@ struct HomeView: View {
     }
 
     private func batchQueueAll() {
-        let jobs = batchQueueJobs
+        guard let signature = currentBatchSignature else { return }
+        submitBatchQueue(jobs: batchQueueJobs, signature: signature, removeIndices: nil)
+    }
+
+    private func batchQueueSelected() {
+        let indices = selectedExtractionResultIndices
+        let jobs = selectedBatchJobs
+        guard !jobs.isEmpty, let signature = batchSignature(for: jobs) else { return }
+        submitBatchQueue(jobs: jobs, signature: signature, removeIndices: indices)
+    }
+
+    private func submitBatchQueue(
+        jobs: [BatchDownloadJob],
+        signature: BatchSignature,
+        removeIndices: Set<Int>?
+    ) {
         guard !jobs.isEmpty,
-              let signature = currentBatchSignature,
               activeBatchSubmission?.signature != signature else { return }
         let selectedTarget = batchTarget
         activeBatchSubmission = BatchSubmission(
@@ -1252,7 +1329,31 @@ struct HomeView: View {
                     }
                 }
             }
+
+            if let removeIndices {
+                await MainActor.run {
+                    removeExtractionResults(at: removeIndices)
+                }
+            }
         }
+    }
+
+    private func batchSignature(for jobs: [BatchDownloadJob]) -> BatchSignature? {
+        let urls = jobs.map(\.url).sorted()
+        guard !urls.isEmpty else { return nil }
+        return BatchSignature(target: batchTarget, urls: urls)
+    }
+
+    /// Removes extracted rows after their downloads have been handed to the queue.
+    private func removeExtractionResults(at indices: Set<Int>) {
+        let urls = Set(indices.compactMap { results.indices.contains($0) ? results[$0].url : nil })
+        guard !urls.isEmpty else { return }
+        extractionSlots.removeAll { slot in
+            guard let result = slot.result else { return false }
+            return urls.contains(result.url)
+        }
+        results = ExtractionSlotSupport.completedResults(in: extractionSlots)
+        selectedExtractionResultIndices.removeAll()
     }
 
     private func queueDownload(quality: VideoQualityChoice, target: CloudTarget) async {

@@ -7,6 +7,18 @@
 
 ---
 
+## ✅ LATEST UI MILESTONE — Extraction pane selection and copy-all (2026-12-03)
+
+**App:** `LustreStudio 2.2.9 (build 20)` installed at `/Applications`
+
+- Modal close `x` is now rendered as stable sibling chrome, so it no longer disappears while a download is added to the queue.
+- Every URL-bearing modal/pane offers copy-all via `ClipboardManager.copyAll` (deduplicated, one URL per line): extraction, active/queued/completed downloads, library detail, verification, diagnostics, and feed link extraction.
+- Extraction rows have checkboxes, Select All/Clear, Download Selected, and Queue Selected. Successfully queued checked rows are removed from the pane.
+- Added `ExtractionURLSupportTests` (3 passing tests).
+- Details: `docs/SESSION_2026_12_03_EXTRACTION_PANE_SELECTION_COPY.md`.
+
+---
+
 ## ✅ LATEST MILESTONE — Download Speed Optimizations (2026-12-03)
 
 **App:** `LustreStudio 2.2.8 (build 19)` installed at `/Applications`

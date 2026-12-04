@@ -1512,13 +1512,33 @@ private struct FeedLinkExtractionPanel: View {
     @State private var resolvingQualityKeys = Set<String>()
     @State private var resolutionErrors: [String: String] = [:]
 
+    private var copyableURLs: [String] {
+        switch model.state {
+        case .resolved(let presentation):
+            return presentation.qualities.map(\.url) + [model.item.url]
+        case .loading, .failed:
+            return [model.item.url]
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.item.title)
-                    .font(.headline)
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(model.item.title)
+                        .font(.headline)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button {
+                        let count = ClipboardManager.copyAll(copyableURLs)
+                        ToastQueue.shared.success(count > 0 ? "Copied \(count) URL\(count == 1 ? "" : "s")" : "No URLs to copy")
+                    } label: {
+                        Label("Copy All URLs", systemImage: "doc.on.doc")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
                 Text(model.item.url)
                     .font(.caption2)
                     .foregroundStyle(Theme.textSecondary)

@@ -273,12 +273,25 @@ struct LibraryView: View {
     @ViewBuilder
     private var selectedEntryModal: some View {
         if viewMode == .list, let selectedEntry {
-            AppModalOverlay(dismiss: { selectedEntryID = nil }, size: .detail) {
+            AppModalOverlay(
+                dismiss: { selectedEntryID = nil },
+                size: .detail,
+                copyAllURLs: { copyableURLs(for: selectedEntry) }
+            ) {
                 LibraryDetailModalShell {
                     detailPanel(for: selectedEntry)
                 }
             }
             .zIndex(20)
+        }
+    }
+
+    private func copyableURLs(for entry: LibraryTimelineEntry) -> [String] {
+        switch entry {
+        case .video(let item):
+            return [item.url, item.mp4Url].compactMap { $0 } + item.hlsUrls.map(\.url) + [item.url]
+        case .link, .upload, .favorite:
+            return [entry.url]
         }
     }
 
