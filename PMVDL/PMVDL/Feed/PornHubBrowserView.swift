@@ -957,8 +957,24 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         return downloadedURLs.has(normalized) || (key && downloadedViewkeys.has(key));
       };
       const selectors = 'a[href*="view_video.php"][href*="viewkey="], a[href*="/hdporn/"], a[href*="/post/"], a[href*="/video-"], \(FeedProviderHosts.javascriptAnchorSelector)';
-      const cardSelector = 'li, .pcVideoListItem, .videoBox, .videoUList, [data-video-vkey], [data-video-id], article, section, .phimage';
       const thumbSelector = '.phimage, .thumbnail, .videoThumbnail, .video-thumbnail, [class*="thumb"]';
+      const hasVisual = node => !!node.querySelector('img, picture, video, [style*="background-image"]');
+      const findCard = anchor => {
+        // Prefer a known card root. Otherwise climb until an ancestor contains a
+        // visual, so a title link resolves to the same card as its thumbnail.
+        let node = anchor;
+        for (let depth = 0; node && depth < 10; depth += 1, node = node.parentElement) {
+          if (node.matches && node.matches('li, .pcVideoListItem, .videoBox, .videoUList, [data-video-vkey], [data-video-id], article, section')) return node;
+          if (node !== anchor && hasVisual(node)) return node;
+        }
+        return anchor.closest('li, article, section, .pcVideoListItem, .videoBox, .videoUList, .phimage') || anchor;
+      };
+      const findThumbHost = (card, anchor) => {
+        const image = card.querySelector('img[data-image], img[data-src], .phimage img, .thumbnail img, .videoThumbnail img, picture img, img') ||
+          anchor.querySelector('img');
+        if (!image) return card;
+        return image.closest(thumbSelector + ', picture, a') || image.parentElement || card;
+      };
       // Remove badges produced by the older, broader selector so a stale
       // title-area badge cannot survive a script reinjection.
       document.querySelectorAll('.viddl-downloaded-badge').forEach(badge => badge.remove());
@@ -972,17 +988,8 @@ struct PornHubBrowserWebView: NSViewRepresentable {
           if (!matches(href)) return;
           const key = viewkey(href) || normalize(href);
           if (decoratedKeys.has(key)) return;
-          const card = anchor.closest(cardSelector) || anchor;
-          const isCardRoot = card.matches('li, .pcVideoListItem, .videoBox, .videoUList, [data-video-vkey], [data-video-id], article, section, .phimage');
-          const image = card.querySelector(thumbSelector + ' img') ||
-            card.querySelector('img[data-image], img[data-src], img') ||
-            anchor.querySelector('img');
-          // If this anchor only points at a title node, wait for the thumbnail
-          // anchor to resolve to the real card. Never badge a bare title div.
-          if (!image && !isCardRoot) return;
-          const thumbHost = image?.closest(thumbSelector + ', a') ||
-            (card.matches(thumbSelector) ? card : image?.parentElement) ||
-            card;
+          const card = findCard(anchor);
+          const thumbHost = findThumbHost(card, anchor);
           const existingBadge = thumbHost.querySelector('.viddl-downloaded-badge');
           if (existingBadge) {
             decoratedKeys.add(key);

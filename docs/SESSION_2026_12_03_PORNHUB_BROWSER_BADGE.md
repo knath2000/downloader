@@ -21,18 +21,22 @@ two badges for the same video.
 ## Fix
 
 - Removed the generic `div` fallback from the badge card selector.
-- Added explicit card roots: `li`, `.pcVideoListItem`, `.videoBox`, `.videoUList`,
-  `[data-video-vkey]`, `[data-video-id]`, `article`, `section`, `.phimage`.
-- Resolve the actual thumbnail image and append the badge to its closest thumbnail container /
-  anchor, not to a title node.
-- Deduplicate by viewkey/normalized URL within each decoration pass, and skip anchors that only
-  resolve to a title node until a thumbnail-bearing anchor is found.
-- Remove badges from the older script at injection time so a stale title-area badge cannot survive
+- Badge resolution now walks up from the matching anchor to the nearest known card root or the first
+  ancestor that actually contains a visual (`img`, `picture`, `video`, or inline background image).
+  This keeps title links attached to the same card as their thumbnail without badging title-only
+  wrappers.
+- The badge is appended to the actual thumbnail container/anchor (`img` → closest thumb class,
+  `picture`, or link), not to a title node.
+- Deduplicates by PornHub viewkey / normalized URL within each decoration pass and checks the
+  thumbnail host before adding another badge.
+- Removes badges from the older script at injection time so a stale title-area badge cannot survive
   an app update.
+- The fallback works across the other browser feed sites (AllPornStream, HQPorner, Eporner) because
+  it no longer depends on a site-specific card class.
 
 ## Verification
 
 - App Debug build passed.
-- Deployed `LustreStudio 2.2.10 (build 21)` to `/Applications`.
-- Manual check: reload the PornHub feed and confirm the green badge appears only in the thumbnail's
+- Deployed `LustreStudio 2.2.11 (build 22)` to `/Applications`.
+- Manual check: reload each feed site and confirm the green badge appears only in the thumbnail's
   top-right corner, never beside the title.

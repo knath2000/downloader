@@ -648,3 +648,9 @@ For normal DoodStream domains:
 - Fixed the card selector to known card roots only (`li`, `.pcVideoListItem`, `.videoBox`, `.videoUList`, `[data-video-vkey]`, `[data-video-id]`, `article`, `section`, `.phimage`), appended the badge to the actual thumbnail container/anchor, deduplicated by viewkey/URL, and removed stale badges at script injection.
 - Deployed `LustreStudio 2.2.10 (build 21)` to `/Applications`.
 - Details: `docs/SESSION_2026_12_03_PORNHUB_BROWSER_BADGE.md`.
+
+### Follow-up — badge visibility across feed sites (2026-12-03)
+
+- The first badge fix stopped the duplicate title badge but also hid badges on some cards because the card-root selector was too PornHub-specific.
+- Replaced it with a generic resolution: climb from the matching anchor to the nearest known card root or the first ancestor containing a real visual, then attach the badge to the thumbnail container. This keeps badges visible on AllPornStream, HQPorner, and Eporner while still preventing title badges.
+- Deployed `LustreStudio 2.2.11 (build 22)` to `/Applications`.
