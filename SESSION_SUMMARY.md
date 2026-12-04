@@ -640,3 +640,11 @@ For normal DoodStream domains:
 - Added `ExtractionURLSupport` for media/source URL collection and 3 focused tests. App Debug build and tests passed.
 - Deployed `LustreStudio 2.2.9 (build 20)` to `/Applications`.
 - Details: `docs/SESSION_2026_12_03_EXTRACTION_PANE_SELECTION_COPY.md`.
+
+## 2026-12-03 — PornHub browser feed: one downloaded badge, thumbnail only
+
+- The green "already downloaded" checkmark was appearing twice: on the thumbnail and beside the title.
+- Root cause: the badge script used a generic `div` fallback in `anchor.closest(...)`, so a title anchor could resolve to a small title-area container and receive its own badge.
+- Fixed the card selector to known card roots only (`li`, `.pcVideoListItem`, `.videoBox`, `.videoUList`, `[data-video-vkey]`, `[data-video-id]`, `article`, `section`, `.phimage`), appended the badge to the actual thumbnail container/anchor, deduplicated by viewkey/URL, and removed stale badges at script injection.
+- Deployed `LustreStudio 2.2.10 (build 21)` to `/Applications`.
+- Details: `docs/SESSION_2026_12_03_PORNHUB_BROWSER_BADGE.md`.

@@ -957,25 +957,44 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         return downloadedURLs.has(normalized) || (key && downloadedViewkeys.has(key));
       };
       const selectors = 'a[href*="view_video.php"][href*="viewkey="], a[href*="/hdporn/"], a[href*="/post/"], a[href*="/video-"], \(FeedProviderHosts.javascriptAnchorSelector)';
+      const cardSelector = 'li, .pcVideoListItem, .videoBox, .videoUList, [data-video-vkey], [data-video-id], article, section, .phimage';
+      const thumbSelector = '.phimage, .thumbnail, .videoThumbnail, .video-thumbnail, [class*="thumb"]';
+      // Remove badges produced by the older, broader selector so a stale
+      // title-area badge cannot survive a script reinjection.
+      document.querySelectorAll('.viddl-downloaded-badge').forEach(badge => badge.remove());
       let observer;
       let scheduled = false;
       const decorate = () => {
         observer?.disconnect();
+        const decoratedKeys = new Set();
         document.querySelectorAll(selectors).forEach(anchor => {
           const href = anchor.getAttribute("href");
-          const card = anchor.closest("li, .pcVideoListItem, .videoBox, .videoUList, .phimage, article, section, div") || anchor;
-          const existingBadge = card.querySelector('.viddl-downloaded-badge');
-          if (!matches(href)) {
-            existingBadge?.remove();
+          if (!matches(href)) return;
+          const key = viewkey(href) || normalize(href);
+          if (decoratedKeys.has(key)) return;
+          const card = anchor.closest(cardSelector) || anchor;
+          const isCardRoot = card.matches('li, .pcVideoListItem, .videoBox, .videoUList, [data-video-vkey], [data-video-id], article, section, .phimage');
+          const image = card.querySelector(thumbSelector + ' img') ||
+            card.querySelector('img[data-image], img[data-src], img') ||
+            anchor.querySelector('img');
+          // If this anchor only points at a title node, wait for the thumbnail
+          // anchor to resolve to the real card. Never badge a bare title div.
+          if (!image && !isCardRoot) return;
+          const thumbHost = image?.closest(thumbSelector + ', a') ||
+            (card.matches(thumbSelector) ? card : image?.parentElement) ||
+            card;
+          const existingBadge = thumbHost.querySelector('.viddl-downloaded-badge');
+          if (existingBadge) {
+            decoratedKeys.add(key);
             return;
           }
-          if (existingBadge) return;
-          if (getComputedStyle(card).position === "static") card.style.position = "relative";
+          if (getComputedStyle(thumbHost).position === "static") thumbHost.style.position = "relative";
           const badge = document.createElement("span");
           badge.className = "viddl-downloaded-badge";
           badge.textContent = "✓";
           badge.title = "Already downloaded in LustreStudio";
-          card.appendChild(badge);
+          thumbHost.appendChild(badge);
+          decoratedKeys.add(key);
         });
         observer?.observe(document.body, { childList: true, subtree: true });
       };
