@@ -1,6 +1,7 @@
 # LustreStudio Changelog
 
 ## Unreleased
+- Fixed Vidara HLS downloads stalling in ffmpeg: VOD manifests no longer request stream reconnects, and `.woff`/`.woff2` MPEG-TS segment aliases are recognized
 - Fixed PornHub downloaded green checks not painting on feed thumbnails: badges now attach to renderable anchors/wrappers instead of the replaced thumbnail `<img>`, are reinjected after navigation, and match legacy library URLs
 - Fixed the OnlyFan420/Allsex24 custom right-click menu falling back to Safari’s native menu when a provider host was missing from the allow-list
 - Added a structural Rentry video fallback so new provider hosts still get the LustreStudio context menu

@@ -4,6 +4,50 @@ Deferred, well-scoped work items. Each item should have enough context to pick u
 
 ---
 
+## Agent: ffmpeg HLS stderr diagnostics and fast failure
+
+**Status:** Deferred (queued 2026-12-13)
+**Area:** Agent (`pmvhavencli`, `FFmpegHLSMaterializer` / `AgentService`)
+**Effort:** ~1–2 h | **Risk:** Low
+
+The Agent captures up to 16 KB of ffmpeg stderr in `BoundedProcessOutput` but
+discards it. The Vidara failure therefore surfaced only as a generic 90-second
+stall, even though ffmpeg had printed `Will reconnect at 211054 ... error=End of
+file` and, with default extensions, `... is not in allowed_segment_extensions`.
+
+Add:
+
+1. A redacted stderr tail to the failed job/Agent log (strip `token=…` and other
+   signed query components).
+2. Fast-failure classification for known non-retryable patterns:
+   manifest-reconnect loops (`Will reconnect at ... End of file`), extension
+   allow-list rejection, and format/extension mismatch.
+3. An initial progress grace period separate from the 90-second segment stall
+   timer, so slow playlist probes are not misclassified as stalled transfers.
+
+Reference: `docs/SESSION_2026_12_13_VIDARA_FFMPEG_HLS_RECONNECT_FIX.md`.
+
+---
+
+## Feed browser multi-tab support
+
+**Status:** Proposed (design recorded 2026-12-09)
+**Area:** App Feed browser (`PornHubBrowserView.swift`, `FeedView.swift`)
+**Effort:** Medium | **Risk:** Medium
+
+Add browser-style tabs for same-site links: Cmd-click opens a background tab,
+Cmd+Shift-click opens a foreground tab, middle-click opens a background tab,
+`target="_blank"` opens a foreground tab, and the custom Control-click menu gets
+an **Open in New Tab** action. Cross-site links remain blocked by
+`URLTrustPolicy` + `FeedBrowserSite.allows`.
+
+Design details are recorded in
+[`plans/2026-12-09-feed-browser-multi-tab.md`](plans/2026-12-09-feed-browser-multi-tab.md).
+
+Reference: Feed browser investigation, 2026-12-09.
+
+---
+
 ## Playmate native extractor (`playmate.to`)
 
 **Status:** Deferred (queued 2026-12-06)

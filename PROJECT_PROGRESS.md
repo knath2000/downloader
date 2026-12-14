@@ -1,10 +1,35 @@
 # PMVDL Project Progress - UI & State Clarity Improvements
 
-**Last updated:** 2026-12-07  
+**Last updated:** 2026-12-13  
 **Branch:** main  
 **Host:** Apple Silicon (arm64)  
 **Xcode:** 27B52 (full Xcode at `/Applications/Xcode.app`)  
-**Build Status:** ✅ Debug build and targeted tests pass; `/Applications/LustreStudio.app` 2.2.12 (build 23) installed
+**Build Status:** ✅ App 2.2.12 (build 23) installed; Agent Runtime 23 patched and running with the Vidara HLS fix
+
+---
+
+## ✅ LATEST MILESTONE — Vidara ffmpeg HLS reconnect loop fixed and Agent Runtime 23 patched (2026-12-13)
+
+**App:** `LustreStudio 2.2.12 (build 23)` installed at `/Applications`  
+**Agent:** `pmvhavencli` commit `a503561`; Runtime `23` patched and running; health `ok`, `activeJobs 0`
+
+- The Vidara VOD manifest was valid (1009 `.woff`-named MPEG-TS segments), but
+  ffmpeg never reached the first segment: `-reconnect_streamed 1` looped at the
+  211,054-byte manifest EOF (`Will reconnect at 211054 ... error=End of file`).
+  The 90-second stall watchdog killed three attempts and fell back to URLSession.
+- Changed HLS materialization to `-reconnect_streamed 0` while keeping
+  `-reconnect 1`, kept `-extension_picky 0`, and added `woff` alongside `woff2`
+  to Vidara's segment allow-list.
+- Validation: `FFmpegHLSMaterializerTests` 6/6; release build passed; a temporary
+  Agent job reached 76 MB in 20 seconds with no fallback, and the real restarted
+  download reached 123.7 MB / 1.69 GB (7.3%) through ffmpeg.
+- Rebuilt and installed Runtime 23 (backups `*.bak-20261213201328`); the app's
+  embedded runtime was updated too. Launchd needed a bootout/bootstrap to refresh
+  its cached code requirement; health is `ok` with zero active jobs.
+- Details: `docs/SESSION_2026_12_13_VIDARA_FFMPEG_HLS_RECONNECT_FIX.md` and
+  `../pmvhavencli/docs/SESSION_2026_12_13_VIDARA_HLS_RECONNECT_FIX.md`.
+- Also recorded the unfinished Feed browser multi-tab design at
+  `docs/plans/2026-12-09-feed-browser-multi-tab.md` (proposed, not implemented).
 
 ---
 
