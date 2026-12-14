@@ -55,4 +55,16 @@ final class ProviderExtractorTests: XCTestCase {
             "https://playmogo.com/d/abc123"
         )
     }
+
+    func testMy3CloudIsHandledByDoodStreamWithoutPlaymogoCanonicalization() {
+        let url = URL(string: "https://my3cloud.com/d/43mopz4961s3")!
+        XCTAssertTrue(DoodStreamExtractor.supports(url))
+        XCTAssertTrue(DoodStreamExtractor.isCloudCdnMirrorHost("my3cloud.com"))
+        XCTAssertNil(DoodStreamExtractor.alternatePlaymogoURLForTesting(url))
+    }
+
+    func testLulustShortAliasIsHandledByLuluStream() {
+        XCTAssertTrue(LuluStreamExtractor.supports(URL(string: "https://lulust.com/coz3u70kqjzn")!))
+        XCTAssertFalse(DoodStreamExtractor.supports(URL(string: "https://lulust.com/coz3u70kqjzn")!))
+    }
 }

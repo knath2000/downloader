@@ -1,9 +1,49 @@
 # PMVDL Project Progress - UI & State Clarity Improvements
 
-**Date:** 2026-08-27  
+**Last updated:** 2026-12-07  
 **Branch:** main  
-**Xcode:** 26.3 (external, x86_64 architecture)  
-**Build Status:** ✅ Compiling Successfully
+**Host:** Apple Silicon (arm64)  
+**Xcode:** 27B52 (full Xcode at `/Applications/Xcode.app`)  
+**Build Status:** ✅ Debug build and targeted tests pass; `/Applications/LustreStudio.app` 2.2.12 (build 23) installed
+
+---
+
+## ✅ LATEST MILESTONE — PornHub downloaded badges restored for existing library items (2026-12-07)
+
+- The green check was being appended inside the thumbnail `<img>` element on current PornHub
+  markup (`class="... videoThumb thumb ..."`), so it existed in the DOM but never painted.
+  Thumbnail-host resolution now skips `img`/`picture`/`video`/`source` and picks a renderable
+  anchor or wrapper.
+- The badge script is now a document-end user script and is force-reinjected after every
+  navigation, instead of waiting for the library payload to change.
+- Legacy library URLs with whitespace or escaped `&amp;` query strings still resolve their
+  PornHub `viewkey`, so already-downloaded videos are decorated retroactively with no migration.
+- Validation: Debug build passed; `PornHubBrowserTests` 25/25; targeted `DownloadedFeedIndex`
+  tests passed. One unrelated pre-existing `FeedFavoritesTests` shared-state failure remains.
+- Details: `docs/SESSION_2026_12_07_PORNHUB_BADGE_RETROACTIVE.md`.
+
+---
+
+## ✅ LATEST MILESTONE — Rentry provider-host fallback and my3cloud downloads (2026-12-06)
+
+**App:** `LustreStudio 2.2.12 (build 23)` installed at `/Applications`
+**Agent:** Runtime `23` running; pinned `pmvhavencli` revision `c657e146`
+
+- Fixed the OnlyFan420/Allsex24 custom right-click menu falling back to Safari’s native menu.
+  The shared `FeedProviderHosts` allow-list was missing `my3cloud.com`, `lulust.com`, and
+  `playmate.to`; the current pages use them in blocks after the initially recognized providers.
+- Added a structural Rentry fallback: external anchors inside `.entry-text` that wrap an `<img>`
+  are treated as videos even when the host is unknown. Swift only relaxes this for rentry, and the
+  fallback keeps producing stable `rentry-browser-<host>:<path>` feed IDs.
+- Added native `my3cloud.com` support to `DoodStreamExtractor`: static `/pass_md5/` →
+  `cloudatacdn.com` resolution, `.direct` quality with Referer/UA headers, no Playmogo
+  canonicalization, and `/pass_md5/` patterns now rank above unrelated `$.get()` calls.
+- Added `lulust.com` as a LuluStream alias; dead DNS falls back to `lplaygo.com`/`lulustream.com`.
+- Added `LustreAgentAssistedResolution.cloudCdnMirrorResolved` so my3cloud downloads hand the
+  signed URL to the Agent and use the existing dynamic 8 MB / 4-connection range scheduler.
+- Validation: Debug build succeeded, 47 targeted tests passed, live my3cloud range request
+  returned `206`; installed app and running Agent runtime hashes match (`7ba55955…`).
+- Details: `docs/SESSION_2026_12_06_RENTRY_HOST_FALLBACK_MY3CLOUD.md`.
 
 ---
 

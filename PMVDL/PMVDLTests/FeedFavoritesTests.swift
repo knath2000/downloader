@@ -228,6 +228,34 @@ final class FeedFavoritesTests: XCTestCase {
         XCTAssertTrue(payload.contains("abc123"))
     }
 
+    func testDownloadedFeedIndexMatchesLegacyPornHubURLWithEscapedQueryAndWhitespace() {
+        let libraryID = UUID()
+        let libraryItem = LibraryItem(
+            id: libraryID,
+            url: "  https://www.pornhub.com/view_video.php?foo=bar&amp;viewkey=ABC123&amp;pkey=42  ",
+            title: "Legacy Downloaded PornHub Video",
+            mp4Url: nil,
+            hlsUrls: [],
+            extractedAt: Date(timeIntervalSince1970: 100)
+        )
+        let feedItem = feedItem(
+            url: "https://www.pornhub.com/view_video.php?viewkey=abc123",
+            siteName: PornHubFeedScraper.supportedHost
+        )
+
+        let match = DownloadedFeedIndex(items: [libraryItem]).match(for: feedItem)
+
+        XCTAssertEqual(match?.libraryID, libraryID)
+    }
+
+    func testPornHubViewkeyFallbackIgnoresOtherHostsThatReferencePornHub() {
+        XCTAssertNil(
+            DownloadedFeedIndex.pornHubViewkey(
+                "https://example.test/watch?next=https://www.pornhub.com/view_video.php?viewkey=abc123"
+            )
+        )
+    }
+
     private func favorite(
         id: String = UUID().uuidString,
         title: String = "Favorite",

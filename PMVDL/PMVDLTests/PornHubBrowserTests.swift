@@ -173,6 +173,21 @@ final class PornHubBrowserTests: XCTestCase {
         XCTAssertNil(PornHubBrowserFeedMapper.pornHubViewkey(from: "https://example.com/view_video.php?viewkey=ABC123"))
     }
 
+    func testDownloadedIndicatorScriptUsesRenderableThumbnailContainer() {
+        let item = LibraryItem(
+            url: "https://www.pornhub.com/view_video.php?viewkey=ABC123",
+            title: "Downloaded",
+            mp4Url: nil,
+            hlsUrls: [],
+            extractedAt: Date(timeIntervalSince1970: 100)
+        )
+
+        let script = PornHubBrowserWebView.downloadedIndicatorScript(for: [item])
+
+        XCTAssertTrue(script.contains("abc123"))
+        XCTAssertTrue(script.contains("!node.matches('img, picture, video, source')"))
+    }
+
     func testFeedContextPrefersVisibleFeedTitleForProviderURL() throws {
         let url = try XCTUnwrap(URL(string: "https://playmogo.com/e/fixture"))
         let visibleItem = FeedItem(
@@ -307,6 +322,52 @@ final class PornHubBrowserTests: XCTestCase {
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items.first?.id, "rentry-browser-lulustream.com:abc123")
         XCTAssertEqual(items.first?.siteName, RentryFeedScraper.supportedHost)
+    }
+
+    func testRentryProviderHostsCoverCurrentFeedHostsAndExcludeAds() {
+        let videoHosts = [
+            "my3cloud.com", "lulust.com", "playmate.to",
+            "lplaygo.com", "vidara.so", "streamcash.to", "playmogo.com",
+            "lulustream.com", "dood.watch"
+        ]
+        for host in videoHosts {
+            XCTAssertTrue(FeedProviderHosts.matches(host), "\(host) should be recognized")
+        }
+        for adHost in ["clenchinfer.com", "nedflirtingnursery.com"] {
+            XCTAssertFalse(FeedProviderHosts.matches(adHost), "\(adHost) should stay excluded")
+        }
+    }
+
+    func testStructuralRentryItemAcceptsUnknownProviderHost() throws {
+        let url = try XCTUnwrap(URL(string: "https://future-provider.example/d/abc123"))
+        let item = PornHubBrowserFeedMapper.item(
+            title: "Future Video",
+            url: url,
+            site: .rentry,
+            allowStructuralRentry: true
+        )
+
+        XCTAssertEqual(item?.id, "rentry-browser-future-provider.example:abc123")
+        XCTAssertEqual(item?.url, url.absoluteString)
+        XCTAssertEqual(item?.title, "Future Video")
+    }
+
+    func testStructuralRentryItemDoesNotRelaxOtherSites() throws {
+        let url = try XCTUnwrap(URL(string: "https://future-provider.example/d/abc123"))
+        XCTAssertNil(PornHubBrowserFeedMapper.item(
+            title: "Future Video",
+            url: url,
+            site: .pornHub,
+            allowStructuralRentry: true
+        ))
+    }
+
+    func testDetectedMy3CloudRentryItemMapsToStableFeedItem() throws {
+        let url = try XCTUnwrap(URL(string: "https://my3cloud.com/d/43mopz4961s3"))
+        let item = PornHubBrowserFeedMapper.item(title: "My3Cloud Video", url: url, site: .rentry)
+
+        XCTAssertEqual(item?.id, "rentry-browser-my3cloud.com:43mopz4961s3")
+        XCTAssertEqual(item?.siteName, RentryFeedScraper.supportedHost)
     }
 
     func testContextResolverPrefersAllPornStreamCardHrefOverCurrentPage() throws {

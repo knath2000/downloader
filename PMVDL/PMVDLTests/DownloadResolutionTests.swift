@@ -368,6 +368,94 @@ final class DoodStreamExtractorTests: XCTestCase {
         XCTAssertEqual(source.hls.first?.sourcePageUrl, pageURL.absoluteString)
     }
 
+    func testMy3CloudPassMd5BuildsCloudAtaDirectUrl() async throws {
+        let pageURL = URL(string: "https://my3cloud.com/e/43mopz4961s3")!
+
+        let source = try await DoodStreamExtractor.extract(
+            fromHTML: my3CloudHTML(),
+            url: pageURL,
+            resolvedPageURL: pageURL,
+            playmogoPassResolver: { passURL, referer in
+                XCTAssertEqual(referer, pageURL)
+                XCTAssertEqual(passURL.path, "/pass_md5/294164115-test/my3cloudtoken")
+                return "https://k301o.cloudatacdn.com/base/video~"
+            },
+            randomSuffix: { "abcdefghij" },
+            nowMilliseconds: { "1796614169400" }
+        )
+
+        XCTAssertEqual(
+            source.hls.first?.url,
+            "https://k301o.cloudatacdn.com/base/video~abcdefghij?token=my3cloudtoken&expiry=1796614169400"
+        )
+        XCTAssertEqual(source.siteName, "DoodStream")
+        XCTAssertNil(source.mp4)
+        XCTAssertEqual(source.hls.first?.kind, .direct)
+        XCTAssertEqual(source.hls.first?.headers?["Referer"], pageURL.absoluteString)
+        XCTAssertEqual(source.hls.first?.headers?["User-Agent"], NetworkConstants.chromeUserAgent)
+    }
+
+    func testPassMd5PathParserIgnoresEarlierPushOpenCall() {
+        let html = """
+        <script>
+        function PushOpen(gu){$.get('/push_open/'+gu);};
+        $.get('/pass_md5/294164115-test/my3cloudtoken', function(data){ player.src(data + makePlay()); });
+        function makePlay(){for(var a="",o=0;10>o;o++)a+="x";return a + "?token=my3cloudtoken&expiry=" + Date.now();}
+        </script>
+        """
+        XCTAssertEqual(
+            DoodStreamExtractor.extractPlaymogoPassPathForTesting(from: html),
+            "/pass_md5/294164115-test/my3cloudtoken"
+        )
+    }
+
+    func testMy3CloudDirectProducesCloudMirrorAssistedResolution() throws {
+        let mediaURL = "https://k301o.cloudatacdn.com/base/video~abcdefghij?token=t&expiry=1"
+        let assisted = try XCTUnwrap(LustreAgentAssistedResolution.cloudCdnMirrorResolved(
+            mediaURLString: mediaURL,
+            sourcePageURL: "https://my3cloud.com/d/43mopz4961s3",
+            headers: ["Referer": "https://my3cloud.com/e/43mopz4961s3"],
+            isHLS: false,
+            title: "Example",
+            resolutionMethod: "Static DoodStream cloud resolver"
+        ))
+
+        XCTAssertEqual(assisted.mediaURL.absoluteString, mediaURL)
+        XCTAssertEqual(assisted.mediaKind, .direct)
+        XCTAssertEqual(assisted.headers["Referer"], "https://my3cloud.com/e/43mopz4961s3")
+        XCTAssertNil(LustreAgentAssistedResolution.cloudCdnMirrorResolved(
+            mediaURLString: mediaURL,
+            sourcePageURL: "https://example.com/d/43mopz4961s3",
+            headers: nil,
+            isHLS: false,
+            title: nil,
+            resolutionMethod: nil
+        ))
+    }
+
+    private func my3CloudHTML() -> String {
+        """
+        <html>
+          <head>
+            <title>My3Cloud Test - DoodStream</title>
+            <meta property="og:image" content="https://imgds.net/snaps/test.jpg" />
+          </head>
+          <body>
+            <script>
+              function PushOpen(gu){$.get('/push_open/'+gu);};
+              $.get('/pass_md5/294164115-test/my3cloudtoken', function(data) {
+                dsplayer.src({ type: "video/mp4", src: data + makePlay() });
+              });
+              function makePlay() {
+                for (var a = "", t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", n = t.length, o = 0; 10 > o; o++) a += t.charAt(Math.floor(Math.random() * n));
+                return a + "?token=my3cloudtoken&expiry=" + Date.now();
+              }
+            </script>
+          </body>
+        </html>
+        """
+    }
+
     private func playmogoHTML() -> String {
         """
         <html>

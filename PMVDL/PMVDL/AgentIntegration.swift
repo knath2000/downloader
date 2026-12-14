@@ -76,6 +76,34 @@ extension LustreAgentAssistedResolution {
         )
     }
 
+    /// DoodStream clones that are not in the Agent's resolver (currently `my3cloud.com`) still
+    /// expose a signed `cloudatacdn.com` MP4. Hand that exact URL and its Referer to the Agent so
+    /// it uses the parallel range scheduler instead of failing to resolve the unknown page host.
+    static func cloudCdnMirrorResolved(
+        mediaURLString: String,
+        sourcePageURL: String,
+        headers: [String: String]?,
+        isHLS: Bool,
+        title: String?,
+        resolutionMethod: String?
+    ) -> LustreAgentAssistedResolution? {
+        guard !isHLS,
+              let sourceURL = URL(string: sourcePageURL),
+              let sourceHost = sourceURL.host?.lowercased(),
+              DoodStreamExtractor.isCloudCdnMirrorHost(sourceHost),
+              let mediaURL = URL(string: mediaURLString),
+              mediaURL.scheme?.lowercased() == "https",
+              mediaURL.host?.lowercased().contains("cloudatacdn.com") == true
+        else { return nil }
+        return LustreAgentAssistedResolution(
+            mediaURL: mediaURL,
+            headers: headers ?? [:],
+            mediaKind: .direct,
+            title: title,
+            resolutionMethod: resolutionMethod ?? "LustreStudio native resolution"
+        )
+    }
+
     /// The app can resolve Eporner through yt-dlp before queueing, but the Agent has no
     /// Eporner resolver and would otherwise run a second yt-dlp metadata pass and then
     /// download through yt-dlp. Hand the selected media URL over so the Agent can use the

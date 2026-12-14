@@ -1,6 +1,11 @@
 # LustreStudio Changelog
 
 ## Unreleased
+- Fixed PornHub downloaded green checks not painting on feed thumbnails: badges now attach to renderable anchors/wrappers instead of the replaced thumbnail `<img>`, are reinjected after navigation, and match legacy library URLs
+- Fixed the OnlyFan420/Allsex24 custom right-click menu falling back to Safari’s native menu when a provider host was missing from the allow-list
+- Added a structural Rentry video fallback so new provider hosts still get the LustreStudio context menu
+- Added native `my3cloud.com` DoodStream support with signed `cloudatacdn.com` MP4 resolution and fast range-scheduler downloads
+- Added `lulust.com` as a LuluStream alias and kept `playmate.to` recognized by the feed browser
 - Removed Google Drive, Seedbox, WebDAV, SFTP, and all rclone-backed destinations; Local and Mega remain supported
 - Rebranded the visible app, bundle, packaging, and licensing experience as LustreStudio while retaining compatibility identities and persisted paths
 - Added a persistent macOS menu-bar download monitor with transfer progress, pause/resume, quick-open, and quit controls

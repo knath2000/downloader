@@ -85,12 +85,42 @@ struct DownloadedFeedIndex: Equatable {
     }
 
     static func pornHubViewkey(_ raw: String) -> String? {
-        let lower = raw.lowercased()
-        guard lower.contains("pornhub.com") else { return nil }
-        guard let components = URLComponents(string: raw),
-              let value = components.queryItems?.first(where: { $0.name.caseInsensitiveCompare("viewkey") == .orderedSame })?.value,
-              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let unescaped = trimmed.replacingOccurrences(of: "&amp;", with: "&", options: .caseInsensitive)
+
+        if let components = URLComponents(string: unescaped),
+           let host = components.host?.lowercased(),
+           host == "pornhub.com" || host.hasSuffix(".pornhub.com"),
+           let value = components.queryItems?
+               .first(where: { $0.name.caseInsensitiveCompare("viewkey") == .orderedSame })?
+               .value?
+               .trimmingCharacters(in: .whitespacesAndNewlines),
+           !value.isEmpty {
+            return value.lowercased()
+        }
+
+        // Fallback for URLs URLComponents rejects (for example a pasted URL
+        // with stray whitespace or an escaped query string). Some legacy
+        // library rows still need to light up their downloaded badge.
+        let range = NSRange(unescaped.startIndex..<unescaped.endIndex, in: unescaped)
+        guard let hostRegex = try? NSRegularExpression(
+                  pattern: #"^(?:[a-z][a-z0-9+.-]*://)?(?:[a-z0-9-]+\.)*pornhub\.com(?:[/:?#]|$)"#,
+                  options: [.caseInsensitive]
+              ),
+              hostRegex.firstMatch(in: unescaped, range: range) != nil,
+              let regex = try? NSRegularExpression(
+                  pattern: #"[?&]viewkey=([^&#\s]+)"#,
+                  options: [.caseInsensitive]
+              ),
+              let match = regex.firstMatch(in: unescaped, range: range),
+              match.numberOfRanges > 1,
+              let keyRange = Range(match.range(at: 1), in: unescaped) else { return nil }
+
+        let value = String(unescaped[keyRange])
+            .removingPercentEncoding?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value?.isEmpty == false ? value?.lowercased() : nil
     }
 }
 

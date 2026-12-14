@@ -1,5 +1,10 @@
 # Session 2026-12-03 — Download Speed Optimizations (HLS probing, range handoff, progressive yt-dlp)
 
+> **Provider follow-up (2026-12-06):** `my3cloud.com` (a DoodStream clone) now resolves to a signed
+> `cloudatacdn.com` MP4 through the app extractor and is handed to the Agent via
+> `cloudCdnMirrorResolved`. It therefore uses the dynamic 8 MB / 4-connection range scheduler
+> described here. See `docs/SESSION_2026_12_06_RENTRY_HOST_FALLBACK_MY3CLOUD.md`.
+
 ## Scope
 
 Implemented the pending download-speed plan across the Lustre Agent (`../pmvhavencli`) and the

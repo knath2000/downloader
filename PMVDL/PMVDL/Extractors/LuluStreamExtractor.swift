@@ -8,7 +8,11 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     private static let userAgent = NetworkConstants.chromeUserAgent
 
     private static let supportedDomains = [
-        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "lplaygo.com", "tnmr.org"
+        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "lplaygo.com",
+        // Current short alias used on Allsex24. It is not a page host (DNS no longer resolves),
+        // so `pageHosts` falls back to lplaygo.com/lulustream.com with the same file code.
+        "lulust.com",
+        "tnmr.org"
     ]
 
     /// Hosts that serve the LuluStream page wrapper + embed player. The URL's own host is tried

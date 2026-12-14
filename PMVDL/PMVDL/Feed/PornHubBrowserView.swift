@@ -3,13 +3,16 @@ import SwiftUI
 import WebKit
 
 /// Provider hosts that the browser feed treats as downloadable video links on aggregator pages
-/// (rentry.co/OnlyFan420 and friends). Kept in one place so the Swift navigation/resolution
-/// checks and the injected JavaScript all agree. Mirrors the hosts handled by the LuluStream,
-/// DoodStream, and Vidara extractors plus the rotating aliases that appear on the feed pages.
+/// (rentry.co/OnlyFan420, rentry.co/Allsex24, and friends). Kept in one place so the Swift
+/// navigation/resolution checks and the injected JavaScript all agree. Mirrors the hosts handled
+/// by the LuluStream, DoodStream, and Vidara extractors plus the rotating aliases that appear on
+/// the feed pages.
 ///
 /// Previously each of these lists was hard-coded separately, so any provider host that was not
 /// in the (short) list fell through to WebKit's default context menu instead of the LustreStudio
-/// one — e.g. the `lplaygo.com`, `streamcash.to`, and `luluvido.com` links on OnlyFan420.
+/// one — e.g. the `lplaygo.com`, `streamcash.to`, `luluvido.com`, and `my3cloud.com` links on the
+/// rentry pages. Rentry also has a structural `<img>` fallback now, so a future host still gets the
+/// custom menu even before it is added here.
 enum FeedProviderHosts {
     static let all: [String] = [
         // LuluStream
@@ -20,8 +23,12 @@ enum FeedProviderHosts {
         "doodstream.com", "doodstream.org", "dood.wf", "dood.pm", "dood.to", "dood.ws",
         "dood.one", "dood.watch", "dood.la", "dood.sh",
         "vide0.net", "dooodster.com", "playmogo.com", "ds2play.com",
+        // DoodStream cloud-CDN mirrors (pass_md5 resolver, cloudatacdn delivery)
+        "my3cloud.com",
         // Additional aggregator providers
-        "lplaygo.com", "streamcash.to"
+        "lplaygo.com", "streamcash.to",
+        // Current LuluStream alias and Playmate host seen on Allsex24
+        "lulust.com", "playmate.to"
     ]
 
     static func matches(_ host: String) -> Bool {
@@ -249,8 +256,13 @@ enum PornHubBrowserFeedMapper {
         item(title: title, url: url, site: .pornHub)
     }
 
-    static func item(title: String?, url: URL, site: FeedBrowserSite) -> FeedItem? {
-        guard site.allows(url) else { return nil }
+    static func item(
+        title: String?,
+        url: URL,
+        site: FeedBrowserSite,
+        allowStructuralRentry: Bool = false
+    ) -> FeedItem? {
+        guard site.allows(url) || (allowStructuralRentry && site == .rentry) else { return nil }
         if let videoItem = feedItem(
             title: title ?? url.absoluteString,
             url: url.absoluteString,
@@ -263,7 +275,8 @@ enum PornHubBrowserFeedMapper {
             title: title ?? url.absoluteString,
             url: url.absoluteString,
             thumbnailURL: nil,
-            site: site
+            site: site,
+            allowStructuralRentry: allowStructuralRentry
         ) {
             return videoItem
         }
@@ -302,7 +315,8 @@ enum PornHubBrowserFeedMapper {
         title: String?,
         url: URL,
         detectedItems: [FeedItem],
-        site: FeedBrowserSite
+        site: FeedBrowserSite,
+        allowStructuralRentry: Bool = false
     ) -> FeedItem? {
         if let detected = detectedItems.first(where: {
             guard let detectedURL = URL(string: $0.url) else { return false }
@@ -310,7 +324,12 @@ enum PornHubBrowserFeedMapper {
         }) {
             return detected
         }
-        return item(title: title, url: url, site: site)
+        return item(
+            title: title,
+            url: url,
+            site: site,
+            allowStructuralRentry: allowStructuralRentry
+        )
     }
 
     private static func normalizedFeedIdentity(_ url: URL) -> String {
@@ -330,7 +349,8 @@ enum PornHubBrowserFeedMapper {
         thumbnailURL: String?,
         previewURLs: [String] = [],
         durationSeconds: Int? = nil,
-        site: FeedBrowserSite
+        site: FeedBrowserSite,
+        allowStructuralRentry: Bool = false
     ) -> FeedItem? {
         switch site {
         case .pornHub:
@@ -399,8 +419,8 @@ enum PornHubBrowserFeedMapper {
             )
         case .rentry:
             guard let parsedURL = URL(string: url),
-                  site.allows(parsedURL),
-                  let id = rentryProviderID(from: url) else { return nil }
+                  allowStructuralRentry || site.allows(parsedURL),
+                  let id = rentryProviderID(from: url, allowUnknownHost: allowStructuralRentry) else { return nil }
             return FeedItem(
                 id: "rentry-browser-\(id)",
                 title: cleanedTitle(title, fallback: "Rentry video"),
@@ -513,11 +533,11 @@ enum PornHubBrowserFeedMapper {
         return firstCapture(pattern: #"\/video-([A-Za-z0-9]+)"#, in: components.path)
     }
 
-    private static func rentryProviderID(from raw: String) -> String? {
+    private static func rentryProviderID(from raw: String, allowUnknownHost: Bool = false) -> String? {
         guard let url = URL(string: raw),
               let host = url.host?.lowercased() else { return nil }
         let normalizedHost = host.replacingOccurrences(of: "www.", with: "")
-        guard FeedProviderHosts.matches(normalizedHost) else { return nil }
+        guard allowUnknownHost || FeedProviderHosts.matches(normalizedHost) else { return nil }
         let last = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         if !last.isEmpty {
             return "\(normalizedHost):\(last)".lowercased()
@@ -896,6 +916,11 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         ))
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: Self.downloadedIndicatorScript(for: downloadedItems),
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
         let webView = PornHubContextMenuWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
@@ -926,6 +951,13 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         return index.javascriptPayload
     }
 
+    static func downloadedIndicatorScript(for items: [LibraryItem]) -> String {
+        downloadedIndicatorScript.replacingOccurrences(
+            of: "__PAYLOAD__",
+            with: downloadedIndicatorPayload(for: items)
+        )
+    }
+
     private static let downloadedIndicatorScript = """
     (() => {
       const payload = __PAYLOAD__;
@@ -947,8 +979,12 @@ struct PornHubBrowserWebView: NSViewRepresentable {
       const viewkey = value => {
         try {
           const url = new URL(value, document.location.href);
-          if (!url.hostname.toLowerCase().includes("pornhub.com")) return "";
-          return (url.searchParams.get("viewkey") || "").trim().toLowerCase();
+          const host = url.hostname.toLowerCase();
+          if (host !== "pornhub.com" && !host.endsWith(".pornhub.com")) return "";
+          const key = (url.searchParams.get("viewkey") || "").trim().toLowerCase();
+          if (key) return key;
+          const match = url.href.match(/[?&](?:amp;)?viewkey=([^&#\\s]+)/i);
+          return match ? decodeURIComponent(match[1]).trim().toLowerCase() : "";
         } catch (_) { return ""; }
       };
       const matches = value => {
@@ -973,7 +1009,18 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         const image = card.querySelector('img[data-image], img[data-src], .phimage img, .thumbnail img, .videoThumbnail img, picture img, img') ||
           anchor.querySelector('img');
         if (!image) return card;
-        return image.closest(thumbSelector + ', picture, a') || image.parentElement || card;
+        // PornHub puts `thumb` directly on the <img>, so `image.closest(...)`
+        // can return the image itself. A badge appended to a replaced element
+        // (img/picture/video) is never painted, which is why downloaded videos
+        // kept missing their green check even though the DOM contained a badge.
+        // Always resolve to a real container that can render the overlay.
+        let node = image.parentElement;
+        for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+          if (node.matches && node.matches(thumbSelector + ', picture, a') &&
+              !node.matches('img, picture, video, source')) return node;
+          if (node === card) break;
+        }
+        return card && !card.matches('img, picture, video, source') ? card : (image.parentElement || anchor);
       };
       // Remove badges produced by the older, broader selector so a stale
       // title-area badge cannot survive a script reinjection.
@@ -1009,7 +1056,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         const style = document.createElement("style");
         style.id = "viddl-downloaded-style";
         style.textContent = '.viddl-downloaded-badge { position: absolute; top: 8px; left: 8px; right: auto; z-index: 2147483647; width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: #35d07f; color: #07150d; font: 700 15px -apple-system, BlinkMacSystemFont, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.35); pointer-events: none; }';
-        document.head.appendChild(style);
+        (document.head || document.documentElement).appendChild(style);
       }
       decorate();
       observer = new MutationObserver(() => {
@@ -1080,6 +1127,13 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         }
       };
       const videoHref = value => isVideoURL(value) ? abs(value) : "";
+      const isRentryPage = window.location.hostname.toLowerCase().replace(/^www\\./, "") === "rentry.co";
+      // Rentry video rows always wrap a thumbnail image; ad rows are text-only. This lets the
+      // custom menu keep working when the page starts using a provider host we do not know yet.
+      const isRentryImageAnchor = node => !!node && isRentryPage && node.matches && node.matches('a[href]')
+        && !!node.querySelector('img')
+        && !!node.closest && !!node.closest('.entry-text, .entry-text-container');
+      const isVideoAnchor = node => !!node && (isVideoURL(node.getAttribute?.("href")) || isRentryImageAnchor(node));
       const text = value => (value || "").replace(/\\s+/g, " ").trim();
       const usableTitle = value => {
         const candidate = text(value);
@@ -1122,18 +1176,29 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         }
         return null;
       };
+      const findRentryImageAnchor = (element) => {
+        if (!element) return null;
+        if (isRentryImageAnchor(element)) return element;
+        const closest = element.closest ? element.closest('a[href]') : null;
+        if (isRentryImageAnchor(closest)) return closest;
+        const descendants = element.querySelectorAll ? Array.from(element.querySelectorAll('a[href]')) : [];
+        return descendants.find(isRentryImageAnchor) || null;
+      };
       document.addEventListener("contextmenu", event => {
         const videoSelector = 'a[href]';
         const isRentry = window.location.hostname.toLowerCase().replace(/^www\\./, "") === "rentry.co";
         const cardSelector = '[data-href*="/post/"], [data-thumb-id], [data-href*="/hdporn/"], [data-href*="view_video.php"], [data-href*="/video-"], li, .pcVideoListItem, .videoBox, .videoUList, .phimage, article, section, .entry-text a, .entry-text article, .entry-text section, .entry-text div[style*="float"], .entry-text div[style*="display"]';
         const anchors = event.composedPath ? event.composedPath().filter(node => node?.matches?.(videoSelector)) : [];
-        let anchor = anchors.find(node => isVideoURL(node.getAttribute("href"))) ||
+        let anchor = anchors.find(node => isVideoAnchor(node)) ||
           (event.target && event.target.closest ? event.target.closest(videoSelector) : null);
-        // For rentry.co, also try to find video anchor from the target element and its context
-        if (isRentry && !anchor) {
-          anchor = findVideoAnchor(event.target);
+        // For rentry.co, also try structural detection (thumbnail image) and known-host
+        // anchors near the target before giving up and letting WebKit show its menu.
+        if (isRentry && !isVideoAnchor(anchor)) {
+          anchor = findRentryImageAnchor(event.target) || findVideoAnchor(event.target) || anchor;
         }
-        if (isRentry && !videoHref(anchor?.getAttribute("href"))) return;
+        if (isRentry && !isVideoAnchor(anchor)) return;
+        const structural = isRentry && !isVideoURL(anchor?.getAttribute("href"));
+        const anchorHref = structural ? abs(anchor?.getAttribute("href")) : "";
         const card = isRentry ? anchor : (event.target && event.target.closest ? (event.target.closest(cardSelector) || anchor?.closest(cardSelector)) : null);
         const cardHref = card?.getAttribute("data-href") || card?.getAttribute("data-url") || card?.getAttribute("href");
         const descendant = isRentry ? null : Array.from(card?.querySelectorAll(videoSelector) || []).find(node => isVideoURL(node.getAttribute("href")));
@@ -1141,7 +1206,8 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         const titleNode = card?.querySelector('h1, h2, h3, .title, .video-title, [class*="title"]') ||
           Array.from(card?.querySelectorAll('a[href*="/post/"], a[href*="/hdporn/"], a[href*="view_video.php"], a[href*="/video-"]') || [])
             .find(node => node !== anchor && usableTitle(node.textContent));
-        const url = videoHref(anchor?.getAttribute("href")) ||
+        const url = anchorHref ||
+          videoHref(anchor?.getAttribute("href")) ||
           videoHref(cardHref) ||
           videoHref(descendant?.getAttribute("href")) ||
           document.location.href;
@@ -1159,7 +1225,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
           document.title ||
           url;
         event.preventDefault();
-        window.webkit?.messageHandlers?.viddlContext?.postMessage({ url, title, thumbnailURL, x: event.clientX, y: event.clientY });
+        window.webkit?.messageHandlers?.viddlContext?.postMessage({ url, title, thumbnailURL, structural: structural ? 1 : 0, x: event.clientX, y: event.clientY });
       }, true);
     })();
     """
@@ -1174,6 +1240,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         private let onNavigationFinished: () -> Void
         private var observations: [NSKeyValueObservation] = []
         private var latestContext: [String: String]?
+        private var latestContextIsStructuralRentry = false
         private var contextPanel: NSPanel?
         private var contextEventMonitor: Any?
         private var linkExtractionPanel: NSPanel?
@@ -1192,13 +1259,12 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             self.onNavigationFinished = onNavigationFinished
         }
 
-        func updateDownloadedIndicators(in webView: WKWebView, items: [LibraryItem]) {
+        func updateDownloadedIndicators(in webView: WKWebView, items: [LibraryItem], force: Bool = false) {
             downloadedItems = items
             let payload = PornHubBrowserWebView.downloadedIndicatorPayload(for: items)
-            guard payload != lastDownloadedPayload else { return }
+            guard force || payload != lastDownloadedPayload else { return }
             lastDownloadedPayload = payload
-            let script = PornHubBrowserWebView.downloadedIndicatorScript.replacingOccurrences(of: "__PAYLOAD__", with: payload)
-            webView.evaluateJavaScript(script)
+            webView.evaluateJavaScript(PornHubBrowserWebView.downloadedIndicatorScript(for: items))
         }
 
         func attach(to webView: WKWebView) {
@@ -1217,6 +1283,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            latestContextIsStructuralRentry = false
             browser?.updateState(from: webView)
         }
 
@@ -1247,7 +1314,11 @@ struct PornHubBrowserWebView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             browser?.updateState(from: webView)
             webView.evaluateJavaScript(PornHubBrowserWebView.rentryLayoutScript)
-            updateDownloadedIndicators(in: webView, items: downloadedItems)
+            // A new document means the previous badge pass is gone. Force a
+            // reinjection even when the library payload has not changed,
+            // otherwise navigating between feed pages silently drops every
+            // green downloaded check.
+            updateDownloadedIndicators(in: webView, items: downloadedItems, force: true)
             onNavigationFinished()
         }
 
@@ -1265,6 +1336,9 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             latestContext = rawContext.reduce(into: [String: String]()) { output, element in
                 output[element.key] = String(describing: element.value)
             }
+            latestContextIsStructuralRentry = (rawContext["structural"] as? Bool)
+                ?? ((rawContext["structural"] as? NSNumber)?.boolValue)
+                ?? false
             showContextMenu(for: rawContext)
         }
 
@@ -1272,7 +1346,7 @@ struct PornHubBrowserWebView: NSViewRepresentable {
             let targetURL = latestContext.flatMap { contextURL(from: $0) } ?? webView.url
             guard let targetURL,
                   let site = browser?.site,
-                  site.allows(targetURL) else {
+                  site.allows(targetURL) || (site == .rentry && latestContextIsStructuralRentry) else {
                 return nil
             }
 
@@ -1432,6 +1506,13 @@ struct PornHubBrowserWebView: NSViewRepresentable {
                 title: item.title,
                 resolutionMethod: quality.resolutionMethod,
                 provider: provider
+            ) ?? LustreAgentAssistedResolution.cloudCdnMirrorResolved(
+                mediaURLString: quality.url,
+                sourcePageURL: item.url,
+                headers: quality.headers,
+                isHLS: quality.kind == .hlsManifest,
+                title: item.title,
+                resolutionMethod: quality.resolutionMethod
             ) ?? LustreAgentAssistedResolution.epornerResolved(
                 mediaURLString: quality.url,
                 sourcePageURL: item.url,
@@ -1483,7 +1564,8 @@ struct PornHubBrowserWebView: NSViewRepresentable {
                 title: context.title,
                 url: context.url,
                 detectedItems: browser.detectedItems,
-                site: browser.site
+                site: browser.site,
+                allowStructuralRentry: latestContextIsStructuralRentry
             )
         }
     }

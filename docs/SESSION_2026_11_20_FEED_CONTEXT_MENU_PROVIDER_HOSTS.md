@@ -1,5 +1,10 @@
 # Session 2026-11-20 — OnlyFan420/Rentry feed right-click menu provider hosts
 
+> **Follow-up (2026-12-06):** the same allow-list drifted again with `my3cloud.com`, `lulust.com`,
+> and `playmate.to`. That session added the hosts plus a structural `<img>`-based Rentry fallback
+> so the context menu no longer depends solely on the host list. See
+> `docs/SESSION_2026_12_06_RENTRY_HOST_FALLBACK_MY3CLOUD.md`.
+
 ## Summary
 
 On the browser feed for the OnlyFan420 site (`https://rentry.co/OnlyFan420`), only the first few

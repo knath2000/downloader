@@ -4,6 +4,54 @@ Deferred, well-scoped work items. Each item should have enough context to pick u
 
 ---
 
+## Playmate native extractor (`playmate.to`)
+
+**Status:** Deferred (queued 2026-12-06)
+**Area:** App extractors (`playmate.to`) and possibly the Agent
+**Effort:** Unknown until the host responds | **Risk:** Medium
+
+`playmate.to/watch/<id>` is present on the Allsex24 Rentry page and is now recognized by the
+browser feed, so the custom menu and feed-item mapping work. There is no native extractor yet: the
+host currently returns Cloudflare `525`, and the site is a SPA that loads its player from an API.
+For now extraction falls through to `YtDlpExtractor`.
+
+When the host is reachable:
+1. Capture a `/watch/<id>` page and its XHR/network traffic.
+2. Determine whether the player exposes a direct MP4, an HLS manifest, or a signed API endpoint.
+3. Add a `PlaymateExtractor` before the yt-dlp fallback, returning a `.direct` or `.hls` quality
+   with the required `Referer`/`User-Agent` headers.
+4. If extraction succeeds on the app side but the Agent has no native resolver, add an assisted
+   handoff similar to `cloudCdnMirrorResolved`.
+5. Add extractor supports/parse tests and a live extract + download check.
+
+Reference: `docs/SESSION_2026_12_06_RENTRY_HOST_FALLBACK_MY3CLOUD.md`.
+
+---
+
+## Rentry provider-host drift audit
+
+**Status:** Partially mitigated (2026-12-06)
+**Area:** App feed browser / extractors
+**Effort:** ~1 h per audit | **Risk:** Low
+
+The custom context menu now has a structural `<img>` fallback for Rentry, so an unseen video host
+still gets the LustreStudio menu. Extraction, `RentryFeedScraper`, and navigation still depend on
+the explicit `FeedProviderHosts` list, and this is the second documented drift incident
+(`2026-11-20`, then `2026-12-06`).
+
+A periodic audit could:
+1. Fetch `https://rentry.co/OnlyFan420` and `https://rentry.co/Allsex24`.
+2. Group `<a class="external">` anchors by host and by whether they contain an `<img>`.
+3. Report image-bearing hosts missing from `FeedProviderHosts`, and text-only hosts that are not
+   ads.
+4. Flag hosts missing from a native extractor family.
+
+Keep it as a developer script rather than runtime behavior; do not auto-fetch during app launch.
+
+Reference: `docs/SESSION_2026_12_06_RENTRY_HOST_FALLBACK_MY3CLOUD.md`.
+
+---
+
 ## Agent: `selectedQuality` label-mismatch fallback
 
 **Status:** Deferred (queued 2026-12-02)

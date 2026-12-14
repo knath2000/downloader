@@ -20,7 +20,7 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       || host.hasSuffix(".dood.pm") || host.hasSuffix(".dood.to") || host.hasSuffix(".dood.ws")
       || host.hasSuffix(".dood.one") || host.hasSuffix(".dood.watch") || host.hasSuffix(".dood.la")
       || host.hasSuffix(".dood.sh") || host.hasSuffix(".vide0.net") || host.hasSuffix(".dooodster.com")
-      || isPlaymogoHost(host)
+      || isPlaymogoHost(host) || isCloudCdnMirrorHost(host)
   }
 
   static func extract(fromHTML html: String, url: URL) async throws -> VideoSource {
@@ -94,14 +94,15 @@ struct DoodStreamExtractor: VideoSiteExtractor {
     targetUrl = resolvedPageURL ?? fetched.finalURL
     let host = targetUrl.host()?.lowercased() ?? ""
     let isPlaymogo = isPlaymogoHost(host)
+    let usesCloudResolver = usesCloudCdnResolver(host)
     let pageHtml = normalizedHTML(fetched.html)
     let title = extractTitle(from: pageHtml) ?? (isPlaymogo ? "Playmogo Video" : "DoodStream Video")
     let thumbnail = extractThumbnail(from: pageHtml)
     var finalVideoUrl: String?
     var resolutionMethod = "Static page parser"
 
-    if isPlaymogo {
-      Log.extractionDood.debug("Playmogo detected. Trying static pass_md5 extraction first...")
+    if usesCloudResolver {
+      Log.extractionDood.debug("Cloud-CDN DoodStream host detected. Trying static pass_md5 extraction first...")
       finalVideoUrl = await findPlaymogoVideoUrl(
         in: pageHtml,
         pageURL: targetUrl,
@@ -112,11 +113,11 @@ struct DoodStreamExtractor: VideoSiteExtractor {
         nowMilliseconds: nowMilliseconds
       )
       if finalVideoUrl != nil {
-        resolutionMethod = "Static Playmogo resolver"
+        resolutionMethod = isPlaymogo ? "Static Playmogo resolver" : "Static DoodStream cloud resolver"
       }
 
       if finalVideoUrl == nil {
-        Log.extractionDood.debug("Static Playmogo extraction failed. Falling back to WebViewExtractor...")
+        Log.extractionDood.debug("Static cloud-CDN extraction failed. Falling back to WebViewExtractor...")
         do {
           finalVideoUrl = try await WebViewExtractor.shared.extractVideoUrl(from: targetUrl, timeout: 45)
           if let url = finalVideoUrl, isValidCandidate(url) {
@@ -142,7 +143,7 @@ struct DoodStreamExtractor: VideoSiteExtractor {
         if let foundUrl = findVideoUrl(in: pageHtml) ?? findVideoUrlViaPacker(pageHtml) {
           if isValidCandidate(foundUrl) {
             finalVideoUrl = foundUrl
-            Log.extractionDood.info("Found valid Playmogo-compatible URL via standard extraction: \(foundUrl, privacy: .public)")
+            Log.extractionDood.info("Found valid cloud-CDN URL via standard extraction: \(foundUrl, privacy: .public)")
           } else {
             Log.extractionDood.debug("Skipping invalid URL from standard extraction: \(foundUrl, privacy: .public)")
           }
@@ -166,8 +167,9 @@ struct DoodStreamExtractor: VideoSiteExtractor {
     }
 
     // If we have a cloudatacdn.com URL for normal DoodStream, try to resolve it.
-    // Playmogo must keep the CDN URL because the dood.video redirect resolves to loopback locally.
-    if let currentUrl = finalVideoUrl, currentUrl.contains("cloudatacdn.com"), !isPlaymogo {
+    // Playmogo and cloud-CDN mirrors must keep the CDN URL because the signed playlist is
+    // served directly (and the dood.video redirect resolves to loopback locally).
+    if let currentUrl = finalVideoUrl, currentUrl.contains("cloudatacdn.com"), !usesCloudResolver {
       Log.extractionDood.debug("Detected intermediate CDN URL, attempting to resolve final URL...")
       if let resolvedUrl = await resolveUrl(currentUrl) {
         if isValidFinalVideoUrl(resolvedUrl) {
@@ -185,35 +187,35 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       throw DoodStreamError.noVideoSource
     }
 
-    let playmogoHeaders = isPlaymogo ? [
+    let cloudHeaders = usesCloudResolver ? [
       "Referer": targetUrl.absoluteString,
       "User-Agent": NetworkConstants.chromeUserAgent,
       "Accept": "*/*",
       "Accept-Language": "en-US,en;q=0.9"
     ] : nil
 
-    // Playmogo serves via cloudatacdn.com; plain DoodStream serves via dood.video.
-    if isPlaymogo, !isFullCloudMediaUrl(videoUrl) {
-      Log.extractionDood.error("Final Playmogo URL is not a playable CDN URL: \(videoUrl, privacy: .public)")
+    // Cloud-CDN mirrors and Playmogo serve via cloudatacdn.com; plain DoodStream serves via dood.video.
+    if usesCloudResolver, !isFullCloudMediaUrl(videoUrl) {
+      Log.extractionDood.error("Final cloud-CDN URL is not a playable CDN URL: \(videoUrl, privacy: .public)")
       throw DoodStreamError.noVideoSource
     }
 
-    if !isPlaymogo, !isValidFinalVideoUrl(videoUrl) {
+    if !usesCloudResolver, !isValidFinalVideoUrl(videoUrl) {
       Log.extractionDood.error("Final URL does not contain a playable dood.video URL: \(videoUrl, privacy: .public)")
       throw DoodStreamError.noVideoSource
     }
 
-    // For Playmogo the URL requires Referer headers; only expose it via the hls quality entry
+    // Cloud-CDN URLs require Referer headers; only expose them via the hls quality entry
     // (which carries headers) so that batch-download paths that skip per-URL headers don't
     // silently download garbage from the CDN redirect.
-    let mp4Field: String? = isPlaymogo ? nil : videoUrl
+    let mp4Field: String? = usesCloudResolver ? nil : videoUrl
     return VideoSource(
       mp4: mp4Field,
       hls: [VideoSource.Quality(
         label: "Video",
         url: videoUrl,
         kind: .direct,
-        headers: playmogoHeaders,
+        headers: cloudHeaders,
         sourcePageUrl: targetUrl.absoluteString,
         resolutionMethod: resolutionMethod
       )],
@@ -255,7 +257,11 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       options: [.caseInsensitive, .dotMatchesLineSeparators]
     ).firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
     let range = Range(match.range(at: 1), in: html) {
-      let t = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+      var t = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+      for suffix in [" - DoodStream", " - Doodstream"] where t.hasSuffix(suffix) {
+        t = String(t.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        break
+      }
       if !t.isEmpty, !t.hasPrefix("404") { return t }
     }
     return nil
@@ -290,9 +296,22 @@ struct DoodStreamExtractor: VideoSiteExtractor {
     host.hasSuffix(".playmogo.com") || host.hasSuffix(".ds2play.com")
   }
 
+  /// DoodStream clones that serve their player through the same `/pass_md5/` -> `cloudatacdn.com`
+  /// flow as Playmogo. They must not be canonicalized to `playmogo.com`; their file codes live in
+  /// their own database.
+  static func isCloudCdnMirrorHost(_ host: String) -> Bool {
+    let normalized = host.lowercased().replacingOccurrences(of: "www.", with: "")
+    return normalized == "my3cloud.com" || normalized.hasSuffix(".my3cloud.com")
+  }
+
+  private static func usesCloudCdnResolver(_ host: String) -> Bool {
+    isPlaymogoHost(host) || isCloudCdnMirrorHost(host)
+  }
+
   private static func alternatePlaymogoURL(for url: URL, force: Bool = false) -> URL? {
     guard let host = url.host?.lowercased(),
           !isPlaymogoHost(host),
+          !isCloudCdnMirrorHost(host),
           host != "dood.video",
           force || supports(url) || host.hasPrefix("dood") else {
       return nil
@@ -357,12 +376,15 @@ struct DoodStreamExtractor: VideoSiteExtractor {
   private static func extractPlaymogoPassPath(from html: String) -> String? {
     let text = normalizedHTML(html)
     let patterns = [
-      #"\$\.get\(\s*['"]([^'"]+)['"]"#,
+      // Prefer explicit /pass_md5/ paths first. Some pages issue unrelated `$.get()` calls
+      // (for example my3cloud's `/push_open/` tracker) before the player's pass_md5 request.
+      #"\$\.get\(\s*['"]([^'"]*/pass_md5/[^'"]+)['"]"#,
       #"\.get\(\s*['"]([^'"]*/pass_md5/[^'"]+)['"]"#,
       #"\burl\s*:\s*['"]([^'"]*/pass_md5/[^'"]+)['"]"#,
       #"\bfetch\(\s*['"]([^'"]*/pass_md5/[^'"]+)['"]"#,
       #"\.open\(\s*['"][A-Z]+['"]\s*,\s*['"]([^'"]*/pass_md5/[^'"]+)['"]"#,
-      #"['"]([^'"]*/pass_md5/[^'"]+)['"]"#
+      #"['"]([^'"]*/pass_md5/[^'"]+)['"]"#,
+      #"\$\.get\(\s*['"]([^'"]+)['"]"#
     ]
     for pattern in patterns {
       if let path = extractJsStringValue(pattern: pattern, in: text) {

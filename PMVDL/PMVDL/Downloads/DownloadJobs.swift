@@ -397,6 +397,13 @@ final class DownloadJobRunner {
             title: resolution.title,
             resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod,
             provider: provider
+        ) ?? LustreAgentAssistedResolution.cloudCdnMirrorResolved(
+            mediaURLString: resolution.finalUrl,
+            sourcePageURL: resolution.result.url,
+            headers: resolution.headers,
+            isHLS: resolution.mediaKind == .hls,
+            title: resolution.title,
+            resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod
         ) ?? LustreAgentAssistedResolution.directLink(
             mediaURLString: resolution.finalUrl,
             headers: resolution.headers,
