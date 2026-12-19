@@ -487,6 +487,7 @@ struct ProviderLinkExtractor: VideoSiteExtractor {
             || host == "ds2play.com" || host.hasSuffix(".ds2play.com")
             || host == "vidara.so" || host.hasSuffix(".vidara.so")
             || host == "lplaygo.com" || host.hasSuffix(".lplaygo.com")
+            || host == "luplaylu.com" || host.hasSuffix(".luplaylu.com")
             || host == "lulustream.com" || host.hasSuffix(".lulustream.com")
             || host == "luluvido.com" || host.hasSuffix(".luluvido.com")
             || host == "luluvid.com" || host.hasSuffix(".luluvid.com")

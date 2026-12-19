@@ -32,12 +32,21 @@ class WebViewExtractor {
 
     private init() {} // Prevent external instantiation
 
-    /// Load a page in WebView and extract video URL from the DOM after JavaScript execution
-    func extractVideoUrl(from url: URL, timeout: TimeInterval = 10) async throws -> String {
+    /// Load a page in WebView and extract video URL from the DOM after JavaScript execution.
+    ///
+    /// `activatePlayerGate` is for provider players that hide their source behind an in-page
+    /// challenge (currently the DoodStream/Playmogo Turnstile player gate). It clicks the
+    /// player's play button after load so the widget renders, the challenge can clear itself,
+    /// and the player performs the `/pass_md5/` request our candidate collector can capture.
+    func extractVideoUrl(
+        from url: URL,
+        timeout: TimeInterval = 10,
+        activatePlayerGate: Bool = false
+    ) async throws -> String {
         guard URLTrustPolicy.isAllowed(url) else { throw WebViewError.invalidURL }
         let task = WebViewExtractorTask()
         // The task stays alive in memory for as long as this 'await' is suspended
-        return try await task.extract(url: url, timeout: timeout)
+        return try await task.extract(url: url, timeout: timeout, activatePlayerGate: activatePlayerGate)
     }
 }
 
@@ -52,22 +61,31 @@ private class WebViewExtractorTask: NSObject, WKNavigationDelegate, WKScriptMess
     private var targetUrl: URL?
     private var finalUrl: URL?
     private var isCloudflareChallenge = false
+    private var isPlayerGate = false
+    private var activatePlayerGate = false
     private var hasStartedPolling = false
     private let messageHandlerName = "videoCandidate"
     
-    func extract(url: URL, timeout: TimeInterval) async throws -> String {
+    func extract(url: URL, timeout: TimeInterval, activatePlayerGate: Bool = false) async throws -> String {
         guard URLTrustPolicy.isAllowed(url) else { throw WebViewError.invalidURL }
         return try await withCheckedThrowingContinuation { cont in
             self.continuation = cont
             self.startTime = Date()
             self.targetUrl = url
             self.isCloudflareChallenge = false
+            self.isPlayerGate = false
+            self.activatePlayerGate = activatePlayerGate
             self.hasStartedPolling = false
 
             // Create webView with proper configuration
             let configuration = WKWebViewConfiguration()
             configuration.preferences.javaScriptEnabled = true
             configuration.websiteDataStore = .default()
+            if activatePlayerGate {
+                // Turnstile renders a sized widget; a zero-sized offscreen view can prevent it
+                // from mounting. A normal viewport is enough even without a window.
+                configuration.mediaTypesRequiringUserActionForPlayback = []
+            }
             configuration.userContentController.add(self, name: messageHandlerName)
             configuration.userContentController.addUserScript(WKUserScript(
                 source: Self.candidateCollectorScript(handlerName: messageHandlerName),
@@ -75,7 +93,10 @@ private class WebViewExtractorTask: NSObject, WKNavigationDelegate, WKScriptMess
                 forMainFrameOnly: false
             ))
 
-            self.webView = WKWebView(frame: .zero, configuration: configuration)
+            let frame = activatePlayerGate
+                ? CGRect(x: 0, y: 0, width: 1280, height: 720)
+                : .zero
+            self.webView = WKWebView(frame: frame, configuration: configuration)
             self.webView?.navigationDelegate = self
 
             let request = URLRequest(url: url)
@@ -152,16 +173,40 @@ private class WebViewExtractorTask: NSObject, WKNavigationDelegate, WKScriptMess
             hasStartedPolling = true
             webView.evaluateJavaScript(Self.cloudflareProbeScript) { [weak self] result, _ in
                 guard let self else { return }
-                if Self.pageLooksLikeCloudflareChallenge(result as? String ?? "") {
+                let page = result as? String ?? ""
+                let playerGate = Self.pageHasPlayerGate(page)
+                let challengePage = Self.pageLooksLikeCloudflareChallenge(page) && !playerGate
+
+                self.isPlayerGate = playerGate
+                if challengePage {
                     Log.extractionWebView.debug("Detected Cloudflare challenge page")
                     self.isCloudflareChallenge = true
+                } else if playerGate {
+                    Log.extractionWebView.debug("Detected provider player gate (Turnstile)")
+                    // Report as a verification case if the gate cannot clear itself, so the app
+                    // can offer the interactive verification pane instead of failing outright.
+                    self.isCloudflareChallenge = true
+                    if self.activatePlayerGate {
+                        // The gate's click handler is attached on document ready; give it a beat.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                            self.clickPlayerGate()
+                        }
+                    }
                 }
 
-                let pollingDelay: TimeInterval = self.isCloudflareChallenge ? 20 : (urlString.contains("/e/") ? 10 : 5)
+                let pollingDelay: TimeInterval = challengePage
+                    ? 20
+                    : (playerGate ? 4 : (urlString.contains("/e/") ? 10 : 5))
                 Log.extractionWebView.debug("Will start polling in \(pollingDelay, privacy: .public) seconds...")
                 DispatchQueue.main.asyncAfter(deadline: .now() + pollingDelay) {
                     self.executeScript()
                 }
+            }
+        } else if activatePlayerGate {
+            // A challenge reload lands here. Click play again so the validated player starts.
+            Log.extractionWebView.debug("Gate retry click (gate detected: \(self.isPlayerGate ? "yes" : "no", privacy: .public))")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                self.clickPlayerGate()
             }
         }
     }
@@ -428,9 +473,56 @@ private class WebViewExtractorTask: NSObject, WKNavigationDelegate, WKScriptMess
 
     private static func pageLooksLikeCloudflareChallenge(_ page: String) -> Bool {
         let lower = page.lowercased()
+        // Never treat the provider's own Turnstile player gate as an unpassable interstitial.
+        if pageHasPlayerGate(page) { return false }
         return lower.contains("just a moment") || lower.contains("cf-chl") || lower.contains("cf-turnstile") ||
-            lower.contains("challenges.cloudflare.com") || lower.contains("turnstile")
+            lower.contains("challenges.cloudflare.com") || lower.contains("challenge-platform")
     }
+
+    /// True when the page is a provider player that renders a Cloudflare Turnstile widget before
+    /// it exposes any media (currently DoodStream clones such as `my3cloud.com`). These pages
+    /// contain "turnstile" in their markup, so they must be distinguished from real Cloudflare
+    /// interstitials.
+    private static func pageHasPlayerGate(_ page: String) -> Bool {
+        let lower = page.lowercased()
+        guard lower.contains("turnstile") || lower.contains("gc_response") else { return false }
+        return lower.contains("video_player") || lower.contains("captcha_l") ||
+            lower.contains("captcha-player") || lower.contains("jwplayer(")
+    }
+
+    /// Clicks the gated player's play button once per document so the Turnstile widget renders
+    /// and, when Cloudflare can clear it silently, the player performs its `/pass_md5/` request.
+    private func clickPlayerGate() {
+        guard activatePlayerGate else { return }
+        webView?.evaluateJavaScript(Self.playerGateActivationScript) { [weak self] result, error in
+            guard let self else { return }
+            if let error {
+                Log.extractionWebView.debug("Player gate activation failed: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            Log.extractionWebView.debug("Player gate activation: \(String(describing: result), privacy: .public)")
+        }
+    }
+
+    private static let playerGateActivationScript = """
+    (function() {
+        try {
+            var video = document.querySelector("video");
+            if (video && (video.currentSrc || video.src)) { return "playing"; }
+            var button = document.querySelector(".captcha_l") ||
+                         document.querySelector("#video_player .vjs-big-play-button") ||
+                         document.querySelector(".vjs-big-play-button");
+            if (!button) { button = document.querySelector("video"); }
+            if (!button) { return "none"; }
+            if (button.__viddlGateClicked) { return "already-clicked"; }
+            button.__viddlGateClicked = true;
+            button.click();
+            return "clicked";
+        } catch (e) {
+            return "error";
+        }
+    })();
+    """
 
     private func handleCandidate(_ rawUrl: String, type: String) -> Bool {
         guard let candidate = normalizedCandidate(rawUrl),

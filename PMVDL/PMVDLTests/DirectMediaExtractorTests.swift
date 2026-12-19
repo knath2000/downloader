@@ -82,4 +82,51 @@ final class DirectMediaExtractorTests: XCTestCase {
         XCTAssertEqual(assisted?.mediaURL.absoluteString, signedURL)
         XCTAssertEqual(assisted?.mediaKind, .direct)
     }
+
+    func testDirectProviderResolvedHandsOverBareHLSAndYtDlpProgressiveMedia() throws {
+        let hlsURL = "https://s10-s501740.97bf1.com/hls/bKgOttQk34jq4PQ3z1M23Mrx5BAXNZrV/index_1280x720.m3u8"
+        let hls = try XCTUnwrap(LustreAgentAssistedResolution.directProviderResolved(
+            mediaURLString: hlsURL,
+            sourcePageURL: hlsURL,
+            headers: nil,
+            isHLS: true,
+            title: "index_1280x720.m3u8",
+            resolutionMethod: "Direct stream",
+            provider: "direct"
+        ))
+        XCTAssertEqual(hls.mediaURL.absoluteString, hlsURL)
+        XCTAssertEqual(hls.mediaKind, .hls)
+
+        let mp4 = "https://s313.pornone.com/vid2/token/1797701963/33/279922833/279922833_1920x1080_4000k.mp4?lang=en"
+        let progressive = try XCTUnwrap(LustreAgentAssistedResolution.directProviderResolved(
+            mediaURLString: mp4,
+            sourcePageURL: "https://pornone.com/threesome/persia-paradise-and-juicy-juice/279922833/",
+            headers: ["Referer": "https://pornone.com/"],
+            isHLS: false,
+            title: "Persia Paradise",
+            resolutionMethod: "yt-dlp",
+            provider: "direct"
+        ))
+        XCTAssertEqual(progressive.mediaURL.absoluteString, mp4)
+        XCTAssertEqual(progressive.mediaKind, .direct)
+
+        XCTAssertNil(LustreAgentAssistedResolution.directProviderResolved(
+            mediaURLString: mp4,
+            sourcePageURL: "https://pornone.com/threesome/persia-paradise-and-juicy-juice/279922833/",
+            headers: nil,
+            isHLS: false,
+            title: nil,
+            resolutionMethod: nil,
+            provider: "luluStream"
+        ))
+        XCTAssertNil(LustreAgentAssistedResolution.directProviderResolved(
+            mediaURLString: "https://pornone.com/threesome/persia-paradise-and-juicy-juice/279922833/",
+            sourcePageURL: "https://pornone.com/threesome/persia-paradise-and-juicy-juice/279922833/",
+            headers: nil,
+            isHLS: false,
+            title: nil,
+            resolutionMethod: nil,
+            provider: "direct"
+        ))
+    }
 }

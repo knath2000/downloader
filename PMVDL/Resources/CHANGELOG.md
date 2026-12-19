@@ -1,6 +1,12 @@
 # LustreStudio Changelog
 
 ## Unreleased
+- Fixed Home extraction pane and results disappearing after switching to Feed/Library/Settings tabs; extraction session state now survives tab switches (including in-flight extractions)
+- Fixed direct StreamCash CDN playlists (`cdn.streamcash.to/videos/<id>/index.m3u8`) failing extraction: media URLs are no longer routed to the StreamCash watch-page `__PCr` parser
+- Fixed direct HLS download jobs failing with "The requested quality was not available after resolving the source page": bare HLS URLs resolve as HLS media and the app hands direct-provider media URLs to the Agent
+- Fixed PornOne and other generic yt-dlp pages failing with "yt-dlp found no complete audio-and-video formats": JSON `null` codec fields are treated as absent, `video_ext` identifies video tracks, and generic `MP4` labels match provider quality labels
+- Fixed `luplaylu.com` (the new canonical LuluStream host) and its feed links failing extraction; LuluStream now also falls back across the family's direct-serving mirror (`luluvido.com`)
+- Fixed `my3cloud.com` extraction failing on DoodStream's new Cloudflare Turnstile player gate: the WebView path clicks play, waits for the challenge, and captures the signed `cloudatacdn.com` URL; gated players no longer get misclassified as unpassable Cloudflare pages
 - Fixed Vidara HLS downloads stalling in ffmpeg: VOD manifests no longer request stream reconnects, and `.woff`/`.woff2` MPEG-TS segment aliases are recognized
 - Fixed PornHub downloaded green checks not painting on feed thumbnails: badges now attach to renderable anchors/wrappers instead of the replaced thumbnail `<img>`, are reinjected after navigation, and match legacy library URLs
 - Fixed the OnlyFan420/Allsex24 custom right-click menu falling back to Safari’s native menu when a provider host was missing from the allow-list

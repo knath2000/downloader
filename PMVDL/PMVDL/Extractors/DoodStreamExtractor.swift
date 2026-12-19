@@ -92,10 +92,19 @@ struct DoodStreamExtractor: VideoSiteExtractor {
     }
 
     targetUrl = resolvedPageURL ?? fetched.finalURL
+    let webViewURL = equivalentEmbedPlayerURL(for: targetUrl)
     let host = targetUrl.host()?.lowercased() ?? ""
     let isPlaymogo = isPlaymogoHost(host)
     let usesCloudResolver = usesCloudCdnResolver(host)
     let pageHtml = normalizedHTML(fetched.html)
+    let playerGate = hasTurnstilePlayerGate(pageHtml)
+    // When the static page could not be fetched (Cloudflare challenge/403 or a network block) we
+    // cannot inspect the markup. Letting the WebView click play anyway is harmless on ordinary
+    // players and is what clears the gate when it is present.
+    let shouldActivatePlayerGate = playerGate || pageHtml.isEmpty
+    if playerGate {
+      Log.extractionDood.notice("DoodStream player is behind a Turnstile gate; using player-gate WebView resolution")
+    }
     let title = extractTitle(from: pageHtml) ?? (isPlaymogo ? "Playmogo Video" : "DoodStream Video")
     let thumbnail = extractThumbnail(from: pageHtml)
     var finalVideoUrl: String?
@@ -119,7 +128,11 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       if finalVideoUrl == nil {
         Log.extractionDood.debug("Static cloud-CDN extraction failed. Falling back to WebViewExtractor...")
         do {
-          finalVideoUrl = try await WebViewExtractor.shared.extractVideoUrl(from: targetUrl, timeout: 45)
+          finalVideoUrl = try await WebViewExtractor.shared.extractVideoUrl(
+            from: webViewURL,
+            timeout: playerGate ? 60 : 45,
+            activatePlayerGate: shouldActivatePlayerGate
+          )
           if let url = finalVideoUrl, isValidCandidate(url) {
             Log.extractionDood.debug("WebView extracted candidate URL: \(url, privacy: .public)")
             resolutionMethod = "WebView media capture"
@@ -129,7 +142,7 @@ struct DoodStreamExtractor: VideoSiteExtractor {
           }
         } catch {
           Log.extractionDood.error("WebView extraction failed: \(error.localizedDescription, privacy: .public)")
-          requestVerificationIfNeeded(for: error, url: targetUrl)
+          requestVerificationIfNeeded(for: error, url: webViewURL)
           finalVideoUrl = nil
         }
       }
@@ -155,12 +168,16 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       if finalVideoUrl == nil {
         Log.extractionDood.debug("Static extraction failed. Falling back to WebViewExtractor...")
         do {
-          finalVideoUrl = try await WebViewExtractor.shared.extractVideoUrl(from: targetUrl, timeout: 25)
+          finalVideoUrl = try await WebViewExtractor.shared.extractVideoUrl(
+            from: webViewURL,
+            timeout: playerGate ? 60 : 25,
+            activatePlayerGate: shouldActivatePlayerGate
+          )
           if finalVideoUrl != nil {
             resolutionMethod = "WebView media capture"
           }
         } catch {
-          requestVerificationIfNeeded(for: error, url: targetUrl)
+          requestVerificationIfNeeded(for: error, url: webViewURL)
           finalVideoUrl = nil
         }
       }
@@ -308,6 +325,17 @@ struct DoodStreamExtractor: VideoSiteExtractor {
     isPlaymogoHost(host) || isCloudCdnMirrorHost(host)
   }
 
+  /// DoodStream clones can gate the embed player behind a Cloudflare Turnstile widget (seen live on
+  /// `my3cloud.com` on 2026-12-19). The first HTML has no `/pass_md5/` request at all: the player
+  /// only asks for it after the visitor clicks play and the challenge clears. Without this the
+  /// static resolver finds nothing and the WebView fallback never triggers the gate either.
+  static func hasTurnstilePlayerGate(_ html: String) -> Bool {
+    let lower = html.lowercased()
+    guard lower.contains("turnstile") || lower.contains("gc_response") else { return false }
+    return lower.contains("video_player") || lower.contains("captcha_l") ||
+      lower.contains("captcha-player") || lower.contains("jwplayer(")
+  }
+
   private static func alternatePlaymogoURL(for url: URL, force: Bool = false) -> URL? {
     guard let host = url.host?.lowercased(),
           !isPlaymogoHost(host),
@@ -344,6 +372,15 @@ struct DoodStreamExtractor: VideoSiteExtractor {
       return embedURL
     }
     return nil
+  }
+
+  /// `/d/<code>` is the wrapper page; the player (and any Turnstile gate) lives on `/e/<code>`.
+  /// The WebView path loads the embed directly so the gate click happens in the main frame.
+  private static func equivalentEmbedPlayerURL(for url: URL) -> URL {
+    guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+          components.path.hasPrefix("/d/") else { return url }
+    components.path = "/e/" + components.path.dropFirst(3)
+    return components.url ?? url
   }
 
   private static func findPlaymogoVideoUrl(
@@ -794,6 +831,14 @@ struct DoodStreamExtractor: VideoSiteExtractor {
 
   static func alternatePlaymogoURLForTesting(_ url: URL, force: Bool = false) -> URL? {
     alternatePlaymogoURL(for: url, force: force)
+  }
+
+  static func hasTurnstilePlayerGateForTesting(_ html: String) -> Bool {
+    hasTurnstilePlayerGate(html)
+  }
+
+  static func equivalentEmbedPlayerURLForTesting(_ url: URL) -> URL {
+    equivalentEmbedPlayerURL(for: url)
   }
 #endif
 

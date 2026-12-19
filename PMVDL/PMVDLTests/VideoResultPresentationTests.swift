@@ -199,6 +199,55 @@ final class VideoResultPresentationTests: XCTestCase {
         XCTAssertEqual(ExtractionSlotSupport.slotIDForCompletedResult(at: 1, in: completed), slots[1].id)
     }
 
+    @MainActor
+    func testHomeExtractionSessionRetainsPaneAndResultsAcrossViewReloads() {
+        let session = HomeExtractionSession.shared
+        defer {
+            session.urlText = ""
+            session.results = []
+            session.extractionSlots = []
+            session.isLoading = false
+            session.loadProgress = ""
+            session.queueAllWhenExtractionCompletes = false
+            session.retryingResultIndices = []
+            session.showResultsSheet = false
+            session.modalAddURLText = ""
+            session.batchTarget = .local
+            session.selectedExtractionResultIndices = []
+        }
+        let result = ExtractResult(
+            url: "https://example.test/one",
+            source: VideoSource(mp4: "https://cdn.example.test/one.mp4", hls: [], title: "One"),
+            error: nil
+        )
+        let slot = ExtractionSlot(
+            id: UUID(),
+            url: "https://example.test/one",
+            title: "One",
+            thumbnailURL: nil,
+            result: result,
+            activity: ["Completed"]
+        )
+
+        session.urlText = "https://example.test/one"
+        session.results = [result]
+        session.extractionSlots = [slot]
+        session.showResultsSheet = true
+        session.selectedExtractionResultIndices = [0]
+        session.batchTarget = .mega
+
+        // The Home tab view is recreated when returning from Feed/Settings; its state object is
+        // the same shared session, so the pane, results, URL text and selection are still there.
+        let reloaded = HomeExtractionSession.shared
+        XCTAssertTrue(reloaded === session)
+        XCTAssertEqual(reloaded.urlText, "https://example.test/one")
+        XCTAssertEqual(reloaded.results, [result])
+        XCTAssertEqual(reloaded.extractionSlots, [slot])
+        XCTAssertTrue(reloaded.showResultsSheet)
+        XCTAssertEqual(reloaded.selectedExtractionResultIndices, [0])
+        XCTAssertEqual(reloaded.batchTarget, .mega)
+    }
+
     func testExtractionRevealDelayCascadesTopToBottomWithCap() {
         XCTAssertEqual(ExtractionRevealAnimationSupport.delay(forRowIndex: 0, reduceMotion: false), 0)
         XCTAssertEqual(ExtractionRevealAnimationSupport.delay(forRowIndex: 1, reduceMotion: false), 0.045, accuracy: 0.0001)

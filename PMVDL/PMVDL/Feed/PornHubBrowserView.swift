@@ -16,7 +16,7 @@ import WebKit
 enum FeedProviderHosts {
     static let all: [String] = [
         // LuluStream
-        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "tnmr.org",
+        "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "luplaylu.com", "tnmr.org",
         // Vidara
         "vidara.so",
         // DoodStream + Playmogo and their rotating aliases
@@ -1520,6 +1520,14 @@ struct PornHubBrowserWebView: NSViewRepresentable {
                 isHLS: quality.kind == .hlsManifest,
                 title: item.title,
                 resolutionMethod: quality.resolutionMethod
+            ) ?? LustreAgentAssistedResolution.directProviderResolved(
+                mediaURLString: quality.url,
+                sourcePageURL: item.url,
+                headers: quality.headers,
+                isHLS: quality.kind == .hlsManifest,
+                title: item.title,
+                resolutionMethod: quality.resolutionMethod,
+                provider: provider
             )
             _ = DownloadJobRunner.shared.queue(
                 sourcePageURL: item.url,

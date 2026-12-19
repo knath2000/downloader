@@ -67,4 +67,38 @@ final class ProviderExtractorTests: XCTestCase {
         XCTAssertTrue(LuluStreamExtractor.supports(URL(string: "https://lulust.com/coz3u70kqjzn")!))
         XCTAssertFalse(DoodStreamExtractor.supports(URL(string: "https://lulust.com/coz3u70kqjzn")!))
     }
+
+    func testStreamCashCdnPlaylistRoutesToHLSInsteadOfWatchPageExtractor() {
+        let cdn = URL(string: "https://cdn.streamcash.to/videos/2OgK0zZqnG/index.m3u8")!
+        XCTAssertFalse(StreamCashExtractor.supports(cdn))
+        XCTAssertTrue(M3U8Extractor.supports(cdn))
+        XCTAssertTrue(ScraperEngine.findExtractor(for: cdn) == M3U8Extractor.self)
+        XCTAssertEqual(LustreAgentProvider.identifier(for: cdn.absoluteString), "streamCash")
+
+        let watch = URL(string: "https://streamcash.to/watch/2OgK0zZqnG")!
+        XCTAssertTrue(StreamCashExtractor.supports(watch))
+        XCTAssertTrue(ScraperEngine.findExtractor(for: watch) == StreamCashExtractor.self)
+    }
+
+    func testLuplayluCanonicalHostIsHandledByLuluStream() {
+        // lplaygo.com/lulustream.com 301 to luplaylu.com; it is the current canonical host and
+        // the codes on the feed live there.
+        let url = URL(string: "https://luplaylu.com/d/zw3rwyfrbluv")!
+        XCTAssertTrue(LuluStreamExtractor.supports(url))
+        XCTAssertFalse(DoodStreamExtractor.supports(url))
+        XCTAssertEqual(LustreAgentProvider.identifier(for: url.absoluteString), "luluStream")
+    }
+
+    func testLuluStreamPageHostsTryUrlHostThenDirectServingMirror() {
+        let hosts = LuluStreamExtractor.pageHostsForTesting(URL(string: "https://luplaylu.com/d/zw3rwyfrbluv")!)
+        XCTAssertEqual(hosts.first, "luplaylu.com")
+        // luluvido serves the wrapper directly, while lplaygo/lulustream 301 between each other.
+        XCTAssertEqual(hosts.dropFirst().first, "luluvido.com")
+        XCTAssertTrue(hosts.contains("lplaygo.com"))
+    }
+
+    func testLuluStreamShortAliasUsesDirectServingMirrorFirst() {
+        let hosts = LuluStreamExtractor.pageHostsForTesting(URL(string: "https://lulust.com/coz3u70kqjzn")!)
+        XCTAssertEqual(hosts.first, "luluvido.com")
+    }
 }

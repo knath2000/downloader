@@ -38,8 +38,12 @@ struct HLSDownloader {
         guard URLTrustPolicy.validated(m3u8Url) != nil else {
             throw DownloadError.invalidURL(m3u8Url)
         }
-        // Check if this is a LuluStream source that needs the local download path
-        let isLuluSource = sourcePageUrl?.contains("lulu") == true
+        // Check if this is a LuluStream source that needs the local download path.
+        // `luplaylu.com` (the current canonical host) does not contain "lulu", so rely on the
+        // extractor's host list first and keep the substring check for legacy page URLs.
+        let isLuluSource = sourcePageUrl.map { pageURL in
+            URL(string: pageURL).map(LuluStreamExtractor.supports) == true || pageURL.contains("lulu")
+        } ?? false
         if isLuluSource {
             return try await downloadHLSLuluStream(
                 m3u8Url: m3u8Url, title: title,

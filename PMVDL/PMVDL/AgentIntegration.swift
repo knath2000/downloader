@@ -201,6 +201,39 @@ extension LustreAgentAssistedResolution {
             resolutionMethod: "LustreStudio direct link"
         )
     }
+
+    /// Hand over a concrete media URL the app resolved for a `direct` provider (no native Agent
+    /// resolver). Covers bare HLS playlists such as `*.97bf1.com/.../index.m3u8` and progressive
+    /// MP4 URLs returned by generic yt-dlp extraction (for example PornOne). Without this the
+    /// Agent re-resolves the source page and can fail on its own classification or yt-dlp codec
+    /// metadata (PornOne's html5 formats omit `vcodec`/`acodec`).
+    static func directProviderResolved(
+        mediaURLString: String,
+        sourcePageURL: String,
+        headers: [String: String]?,
+        isHLS: Bool,
+        title: String?,
+        resolutionMethod: String?,
+        provider: String
+    ) -> LustreAgentAssistedResolution? {
+        guard provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "direct",
+              let mediaURL = URL(string: mediaURLString),
+              mediaURL.scheme?.lowercased() == "https",
+              let sourceURL = URL(string: sourcePageURL),
+              sourceURL.scheme?.lowercased() == "https" else { return nil }
+        let path = mediaURL.pathExtension.lowercased()
+        let hasMediaShape = isHLS
+            ? path == "m3u8" || mediaURLString.lowercased().contains(".m3u8")
+            : DirectMediaExtractor.mediaExtensions.contains(path)
+        guard hasMediaShape else { return nil }
+        return LustreAgentAssistedResolution(
+            mediaURL: mediaURL,
+            headers: headers ?? [:],
+            mediaKind: isHLS ? .hls : .direct,
+            title: title,
+            resolutionMethod: resolutionMethod ?? "LustreStudio native resolution"
+        )
+    }
 }
 
 /// Maps a source page (or site identity) to the provider name the Agent expects in a
@@ -216,7 +249,7 @@ enum LustreAgentProvider {
         if identity.contains("mixdrop") || identity.contains("m1xdrop") { return "mixDrop" }
         if identity.contains("streamtape") { return "streamTape" }
         if identity.contains("lulustream") || identity.contains("luluvid") || identity.contains("luluvdo")
-            || identity.contains("luluvido") || identity.contains("lplaygo") { return "luluStream" }
+            || identity.contains("luluvido") || identity.contains("lplaygo") || identity.contains("luplaylu") { return "luluStream" }
         if identity.contains("streamcash") { return "streamCash" }
         if identity.contains("vidara") { return "vidara" }
         if identity.contains("eporner") { return "eporner" }

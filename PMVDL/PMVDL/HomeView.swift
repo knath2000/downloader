@@ -40,6 +40,31 @@ struct ExtractionSlot: Identifiable, Equatable {
     var activity: [String]
 }
 
+/// Holds the Home extraction pane (slots, results, sheet visibility, progress, selection) for the
+/// lifetime of the app instead of the lifetime of the Home tab view. `ContentView` swaps the whole
+/// `HomeView` out when the user visits Feed/Library/Settings, which destroyed `@State` and forced
+/// users to re-extract the same links. Keeping this state in a shared observable object lets the
+/// pane and results survive tab switches (including in-flight extractions).
+@MainActor
+final class HomeExtractionSession: ObservableObject {
+    static let shared = HomeExtractionSession()
+
+    @Published var urlText: String = ""
+    @Published var results: [ExtractResult] = []
+    @Published var extractionSlots: [ExtractionSlot] = []
+    @Published var isLoading = false
+    @Published var loadProgress = ""
+    @Published var queueAllWhenExtractionCompletes = false
+    @Published var retryingResultIndices: Set<Int> = []
+    @Published var extractionGeneration = UUID()
+    @Published var showResultsSheet = false
+    @Published var modalAddURLText = ""
+    @Published var batchTarget: CloudTarget = .local
+    @Published var selectedExtractionResultIndices: Set<Int> = []
+
+    private init() {}
+}
+
 enum ExtractionTitleSupport {
     static func title(for urlString: String, hint: String? = nil) -> String {
         if let hint = normalized(hint) {
@@ -158,30 +183,71 @@ struct HomeView: View {
     @ObservedObject private var tracker = ActiveWorkTracker.shared
     @ObservedObject private var downloadQueue = DownloadQueue.shared
     @ObservedObject private var verificationCoordinator = ExtractionVerificationCoordinator.shared
-    @State private var urlText: String = ""
-    @State private var results: [ExtractResult] = []
-    @State private var extractionSlots: [ExtractionSlot] = []
-    @State private var isLoading = false
-    @State private var loadProgress = ""
+    @ObservedObject private var session = HomeExtractionSession.shared
     @State private var activeBatchSubmission: BatchSubmission?
-    @State private var queueAllWhenExtractionCompletes = false
     @State private var queuePreparationFailure: String?
-    @State private var retryingResultIndices: Set<Int> = []
-    @State private var extractionGeneration = UUID()
-    @State private var showResultsSheet = false
     @State private var showActiveDownloadsSheet = false
     @State private var showQueuedDownloadsSheet = false
     @State private var showCompletedDownloadsSheet = false
     @State private var showCompletionBanner = false
     @State private var hadActiveDownloads = false
     @State private var completionBannerToken = UUID()
-    @State private var modalAddURLText = ""
     @State private var extractionTitleHints: [String: String] = [:]
     @State private var extractionThumbnailHints: [String: String] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appShellWindowSize) private var appShellWindowSize
     var megaRemotePath: String
     let onUpgradeRequired: () -> Void
+
+    // Forwarded into the shared session so extraction pane state survives tab switches.
+    private var urlText: String {
+        get { session.urlText }
+        nonmutating set { session.urlText = newValue }
+    }
+    private var results: [ExtractResult] {
+        get { session.results }
+        nonmutating set { session.results = newValue }
+    }
+    private var extractionSlots: [ExtractionSlot] {
+        get { session.extractionSlots }
+        nonmutating set { session.extractionSlots = newValue }
+    }
+    private var isLoading: Bool {
+        get { session.isLoading }
+        nonmutating set { session.isLoading = newValue }
+    }
+    private var loadProgress: String {
+        get { session.loadProgress }
+        nonmutating set { session.loadProgress = newValue }
+    }
+    private var queueAllWhenExtractionCompletes: Bool {
+        get { session.queueAllWhenExtractionCompletes }
+        nonmutating set { session.queueAllWhenExtractionCompletes = newValue }
+    }
+    private var retryingResultIndices: Set<Int> {
+        get { session.retryingResultIndices }
+        nonmutating set { session.retryingResultIndices = newValue }
+    }
+    private var extractionGeneration: UUID {
+        get { session.extractionGeneration }
+        nonmutating set { session.extractionGeneration = newValue }
+    }
+    private var showResultsSheet: Bool {
+        get { session.showResultsSheet }
+        nonmutating set { session.showResultsSheet = newValue }
+    }
+    private var modalAddURLText: String {
+        get { session.modalAddURLText }
+        nonmutating set { session.modalAddURLText = newValue }
+    }
+    private var batchTarget: CloudTarget {
+        get { session.batchTarget }
+        nonmutating set { session.batchTarget = newValue }
+    }
+    private var selectedExtractionResultIndices: Set<Int> {
+        get { session.selectedExtractionResultIndices }
+        nonmutating set { session.selectedExtractionResultIndices = newValue }
+    }
 
     private var layoutWindowSize: CGSize {
         appShellWindowSize == .zero ? appState.windowSize : appShellWindowSize
@@ -235,9 +301,6 @@ struct HomeView: View {
     private var queueCounts: HomeQueueCounts {
         HomeQueueCounts(items: visibleDownloadItems)
     }
-
-    @State private var batchTarget: CloudTarget = .local
-    @State private var selectedExtractionResultIndices: Set<Int> = []
 
     private struct BatchDownloadJob {
         let resultIndex: Int
@@ -297,13 +360,22 @@ struct HomeView: View {
                 }
             }
             let title = source.title
+            let provider = LustreAgentProvider.identifier(for: result.url)
             let assisted = LustreAgentAssistedResolution.loopback(
                 mediaURLString: target.url,
                 headers: target.headers ?? source.headers,
                 isHLS: target.kind == .hlsManifest,
                 title: title,
                 resolutionMethod: target.resolutionMethod ?? source.resolutionMethod,
-                provider: LustreAgentProvider.identifier(for: result.url)
+                provider: provider
+            ) ?? LustreAgentAssistedResolution.directProviderResolved(
+                mediaURLString: target.url,
+                sourcePageURL: result.url,
+                headers: target.headers ?? source.headers,
+                isHLS: target.kind == .hlsManifest,
+                title: title,
+                resolutionMethod: target.resolutionMethod ?? source.resolutionMethod,
+                provider: provider
             ) ?? LustreAgentAssistedResolution.epornerResolved(
                 mediaURLString: target.url,
                 sourcePageURL: result.url,
@@ -485,9 +557,18 @@ struct HomeView: View {
             hadActiveDownloads = hasActiveDownloads
             if let pending = appState.pendingExtractURL {
                 consumePendingExtractURL(pending)
-            } else if let clip = ClipboardManager.currentURL,
+            } else if urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      results.isEmpty,
+                      extractionSlots.isEmpty,
+                      let clip = ClipboardManager.currentURL,
                       ClipboardManager.isLikelyVideoURL(clip) {
                 urlText = clip
+            }
+            if queueAllWhenExtractionCompletes, !isLoading, !results.isEmpty {
+                queueAllWhenExtractionCompletes = false
+                DispatchQueue.main.async {
+                    batchQueueAll()
+                }
             }
         }
         .onChange(of: appState.pendingExtractURL) { _, newValue in
@@ -561,7 +642,7 @@ struct HomeView: View {
     private var noActiveDownloadStack: some View {
         VStack(alignment: .center, spacing: HomeLayoutMetrics.cardSpacing) {
             HomeStitchCommandPanel(
-                text: $urlText,
+                text: $session.urlText,
                 isLoading: isLoading,
                 loadProgress: loadProgress,
                 extractionSlots: extractionSlots,
@@ -754,7 +835,7 @@ struct HomeView: View {
 
     private func urlInputCard(isCompact: Bool, isCommandCenter: Bool = false) -> some View {
         HomeURLInputCard(
-            text: $urlText,
+            text: $session.urlText,
             isLoading: isLoading,
             isCompact: isCompact,
             isCommandCenter: isCommandCenter,
@@ -816,7 +897,7 @@ struct HomeView: View {
             if !batchTargetLinks.isEmpty {
                 BatchDownloadBar(
                     queuedCount: batchTargetLinks.count,
-                    selectedTarget: $batchTarget,
+                    selectedTarget: $session.batchTarget,
                     isSubmitting: isCurrentBatchSubmitting,
                     progressText: currentBatchProgressText,
                     action: batchDownloadAll
@@ -827,8 +908,8 @@ struct HomeView: View {
 
     private var resultsSheet: some View {
         ExtractionModalView(
-            addURLText: $modalAddURLText,
-            batchTarget: $batchTarget,
+            addURLText: $session.modalAddURLText,
+            batchTarget: $session.batchTarget,
             isLoading: isLoading,
             loadProgress: loadProgress,
             extractionSlots: extractionSlots,
@@ -840,7 +921,7 @@ struct HomeView: View {
             queueAllWhenReady: queueAllWhenExtractionCompletes,
             canRetryFailed: !retryableFailedResultIndices.isEmpty,
             isYtDlpReady: ScraperEngine.isYTDLPAvailable,
-            selectedResultIndices: $selectedExtractionResultIndices,
+            selectedResultIndices: $session.selectedExtractionResultIndices,
             localState: { tracker.localDownloads[$0] },
             megaState: { tracker.megaUploads[$0] },
             onAddURL: addURLFromResultsModal,
@@ -1360,13 +1441,22 @@ struct HomeView: View {
         guard let result = results.first(where: {
             $0.source?.mp4 == quality.url || $0.source?.hls.contains(where: { $0.url == quality.url }) == true
         }), let source = result.source else { return }
+        let provider = LustreAgentProvider.identifier(for: result.url)
         let assisted = LustreAgentAssistedResolution.loopback(
             mediaURLString: quality.url,
             headers: quality.headers,
             isHLS: quality.kind == .hlsManifest,
             title: source.title,
             resolutionMethod: quality.resolutionMethod,
-            provider: LustreAgentProvider.identifier(for: result.url)
+            provider: provider
+        ) ?? LustreAgentAssistedResolution.directProviderResolved(
+            mediaURLString: quality.url,
+            sourcePageURL: result.url,
+            headers: quality.headers,
+            isHLS: quality.kind == .hlsManifest,
+            title: source.title,
+            resolutionMethod: quality.resolutionMethod,
+            provider: provider
         ) ?? LustreAgentAssistedResolution.epornerResolved(
             mediaURLString: quality.url,
             sourcePageURL: result.url,

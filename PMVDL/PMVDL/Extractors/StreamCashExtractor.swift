@@ -10,7 +10,12 @@ import Foundation
 struct StreamCashExtractor: VideoSiteExtractor {
     static func supports(_ url: URL) -> Bool {
         guard let host = url.host()?.lowercased() else { return false }
-        return host == "streamcash.to" || host.hasSuffix(".streamcash.to")
+        guard host == "streamcash.to" || host.hasSuffix(".streamcash.to") else { return false }
+        // Direct CDN media URLs (for example `https://cdn.streamcash.to/videos/<id>/index.m3u8`)
+        // are already playable links, not watch pages with a `__PCr` player config. Let
+        // M3U8Extractor / DirectMediaExtractor handle them so extraction does not fail with
+        // "StreamCash could not extract a video source".
+        return !M3U8Extractor.supports(url) && !DirectMediaExtractor.supports(url)
     }
 
     static func extract(fromHTML html: String, url: URL) async throws -> VideoSource {

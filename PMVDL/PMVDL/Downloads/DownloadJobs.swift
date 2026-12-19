@@ -410,6 +410,14 @@ final class DownloadJobRunner {
             isHLS: resolution.mediaKind == .hls,
             title: resolution.title,
             sourcePageURL: resolution.result.url
+        ) ?? LustreAgentAssistedResolution.directProviderResolved(
+            mediaURLString: resolution.finalUrl,
+            sourcePageURL: resolution.result.url,
+            headers: resolution.headers,
+            isHLS: resolution.mediaKind == .hls,
+            title: resolution.title,
+            resolutionMethod: selectedQuality?.resolutionMethod ?? resolution.source.resolutionMethod,
+            provider: provider
         ) ?? LustreAgentAssistedResolution.epornerResolved(
             mediaURLString: resolution.finalUrl,
             sourcePageURL: resolution.result.url,

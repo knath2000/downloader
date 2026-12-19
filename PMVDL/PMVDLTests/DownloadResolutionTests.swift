@@ -409,6 +409,36 @@ final class DoodStreamExtractorTests: XCTestCase {
         )
     }
 
+    func testMy3CloudTurnstileGateIsDetected() {
+        // Live my3cloud /e/ markup since 2026-12-19: the player and its /pass_md5/ request only
+        // appear after the visitor clicks play and the Turnstile challenge clears.
+        let gated = """
+        <script src="//challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+        <div class="video-js vjs-big-play-centered" id="video_player">
+          <button class="vjs-big-play-button captcha_l" type="button"></button>
+          <div class="captcha-player"><div id="turnstile-container"></div></div>
+        </div>
+        <script>
+          turnstile.render("#turnstile-container", { sitekey: "0x4AAAAAACFq32tMjwLTJaKk",
+            callback: function (response) { $.get("/dood?op=validate&gc_response=" + response, function () { location.reload(); }); } });
+        </script>
+        """
+        XCTAssertTrue(DoodStreamExtractor.hasTurnstilePlayerGateForTesting(gated))
+        XCTAssertFalse(DoodStreamExtractor.hasTurnstilePlayerGateForTesting(minifiedPlaymogoHTML()))
+        XCTAssertFalse(DoodStreamExtractor.hasTurnstilePlayerGateForTesting(my3CloudHTML()))
+    }
+
+    func testDoodDownloadPageUsesEmbedPlayerForWebViewGate() {
+        XCTAssertEqual(
+            DoodStreamExtractor.equivalentEmbedPlayerURLForTesting(URL(string: "https://my3cloud.com/d/yv5ojss2g627")!),
+            URL(string: "https://my3cloud.com/e/yv5ojss2g627")
+        )
+        XCTAssertEqual(
+            DoodStreamExtractor.equivalentEmbedPlayerURLForTesting(URL(string: "https://my3cloud.com/e/yv5ojss2g627")!),
+            URL(string: "https://my3cloud.com/e/yv5ojss2g627")
+        )
+    }
+
     func testMy3CloudDirectProducesCloudMirrorAssistedResolution() throws {
         let mediaURL = "https://k301o.cloudatacdn.com/base/video~abcdefghij?token=t&expiry=1"
         let assisted = try XCTUnwrap(LustreAgentAssistedResolution.cloudCdnMirrorResolved(
@@ -1116,8 +1146,24 @@ final class LuluStreamExtractorTests: XCTestCase {
         )
     }
 
+    func testFindHlsSourceHandlesLivePackedShapeWithLeadingEmptyDictSlots() {
+        // Live LuluStream (luplaylu.com/luluvido.com) packs its player with four arguments and a
+        // dictionary whose first slots are intentionally empty. Empty slots must stay literal
+        // while the letter/numeral tokens resolve through the dictionary.
+        let html = """
+        <html><script>
+        eval(function(p,a,c,k,e,d){while(c--)if(k[c])p=p.replace(new RegExp('\\\\b'+c.toString(a)+'\\\\b','g'),k[c]);return p}('a("v").9({8:[{7:"6"}]})','36',11,'||||||https://cdn.example.test/hls/master.m3u8?token=live|file|sources|setup|jwplayer'.split('|')))
+        </script></html>
+        """
+
+        XCTAssertEqual(
+            LuluStreamExtractor.findHlsSourceForTesting(html),
+            "https://cdn.example.test/hls/master.m3u8?token=live"
+        )
+    }
+
     func testSupportsLPlaygoAndLuluStreamHosts() {
-        for host in ["lplaygo.com", "www.lplaygo.com", "lulustream.com", "luluvido.com"] {
+        for host in ["lplaygo.com", "www.lplaygo.com", "lulustream.com", "luluvido.com", "luplaylu.com"] {
             XCTAssertTrue(
                 LuluStreamExtractor.supports(URL(string: "https://\(host)/d/abc123")!),
                 "expected \(host) to be supported"

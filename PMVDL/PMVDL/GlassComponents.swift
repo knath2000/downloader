@@ -1002,7 +1002,7 @@ func siteAccentColor(for url: String) -> Color {
     if lower.contains("twitter") || lower.contains("x.com")    { return Theme.skyBlue }
     if lower.contains("tiktok")                                 { return Theme.hotPink }
     if lower.contains("vimeo")                                  { return Theme.skyBlue }
-    if lower.contains("lulu") || lower.contains("luluvid")     { return Theme.lavender }
+    if lower.contains("lulu") || lower.contains("luplaylu")     { return Theme.lavender }
     if lower.contains("streamtape")                             { return Theme.amber }
     if lower.contains("mixdrop")                                { return Theme.coral }
     if lower.contains("dood")                                   { return Theme.gold }

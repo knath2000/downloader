@@ -7,15 +7,20 @@ This document captures the working implementation and the failure modes that wer
 - `https://luluvid.com/d/<code>`
 - `https://luluvdo.com/<code>`
 - `https://luluvdo.com/e/<code>`
-- `https://lulustream.com/d/<code>_h` (301s to `lplaygo.com` today)
-- `https://lplaygo.com/d/<code>` (canonical LuluStream host as of 2026-12-01)
+- `https://lulustream.com/d/<code>_h` (301s to `lplaygo.com` → `luplaylu.com` today)
+- `https://lplaygo.com/d/<code>` (301s to `luplaylu.com` since 2026-12-18)
+- `https://luplaylu.com/d/<code>` (current canonical LuluStream host as of 2026-12-18)
+- `https://luluvido.com/d/<code>` (serves the wrapper/player directly, no redirect)
 
 ## Host handling
 
 The extractor is host-aware: it fetches the wrapper/embed pages from the URL's own host first, then
-falls back to the other known LuluStream page hosts (`lplaygo.com`, `luluvido.com`, `lulustream.com`,
-`luluvid.com`, `luluvdo.com`). `luluvid.com`/`luluvdo.com` no longer resolve on some networks and
-`lulustream.com` redirects, so pinning to a single host is fragile.
+falls back to `luluvido.com` (the current direct-serving mirror) and the other known page hosts
+(`lplaygo.com`, `luplaylu.com`, `lulustream.com`, `luluvid.com`, `luluvdo.com`). File codes are shared
+across the family, so the mirror is tried with the original code. `luluvid.com`/`luluvdo.com` no
+longer resolve on some networks and `lplaygo.com`/`lulustream.com`/`luplaylu.com` 301 between each
+other, so pinning to a single host is fragile. If the current canonical host is blocked on the local
+network (e.g. by a DNS/content filter), `luluvido.com` still serves the same page and player.
 
 The page exposes the real title only via JavaScript (`document.title = "..."`) and the static
 `<title>` is `Loading...`; the thumbnail is served from `img.lulustream.co` / `img.lulucdn.com`.

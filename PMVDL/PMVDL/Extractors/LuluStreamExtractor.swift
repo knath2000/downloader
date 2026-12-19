@@ -9,6 +9,10 @@ struct LuluStreamExtractor: VideoSiteExtractor {
 
     private static let supportedDomains = [
         "luluvid.com", "luluvdo.com", "luluvido.com", "lulustream.com", "lplaygo.com",
+        // Current canonical host (2026-12-19). `lplaygo.com` and `lulustream.com` both 301 to
+        // `luplaylu.com` now, so links on the feed are served from this host with the same file
+        // codes as the rest of the family.
+        "luplaylu.com",
         // Current short alias used on Allsex24. It is not a page host (DNS no longer resolves),
         // so `pageHosts` falls back to lplaygo.com/lulustream.com with the same file code.
         "lulust.com",
@@ -16,11 +20,21 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     ]
 
     /// Hosts that serve the LuluStream page wrapper + embed player. The URL's own host is tried
-    /// first (so canonical/redirecting hosts such as `lplaygo.com` are fetched directly), then the
-    /// rest act as fallbacks for hosts that no longer resolve (`luluvdo.com`/`luluvid.com`) or for
-    /// CDN-only inputs.
+    /// first, then the rest act as fallbacks for hosts that redirect to an unreachable canonical
+    /// host or no longer resolve (`luluvdo.com`/`luluvid.com`), or for CDN-only inputs.
+    ///
+    /// File codes are shared across the whole family, so any live host can serve any code.
     private static let pageDomains = [
-        "lplaygo.com", "luluvido.com", "lulustream.com", "luluvid.com", "luluvdo.com"
+        "luplaylu.com", "lplaygo.com", "luluvido.com", "lulustream.com", "luluvid.com", "luluvdo.com"
+    ]
+
+    /// Fallback order when the URL's own host cannot serve the page (blocked, dead DNS, or a
+    /// redirect loop). Kept separate from `pageDomains` so the URL's own host stays first.
+    ///
+    /// `luluvido.com` leads: it serves the wrapper and the packed player directly, while
+    /// `lplaygo.com`/`lulustream.com`/`luplaylu.com` 301 between each other.
+    private static let fallbackPageDomains = [
+        "luluvido.com", "lplaygo.com", "luplaylu.com", "lulustream.com", "luluvid.com", "luluvdo.com"
     ]
 
     static func supports(_ url: URL) -> Bool {
@@ -83,7 +97,7 @@ struct LuluStreamExtractor: VideoSiteExtractor {
         let host = url.host()?.lowercased().replacingOccurrences(of: "www.", with: "") ?? ""
         var hosts: [String] = []
         if pageDomains.contains(host) { hosts.append(host) }
-        for candidate in pageDomains where !hosts.contains(candidate) {
+        for candidate in fallbackPageDomains where !hosts.contains(candidate) {
             hosts.append(candidate)
         }
         return hosts
@@ -212,6 +226,10 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     static func findHlsSourceForTesting(_ html: String) -> String? {
         findHlsSource(html)
     }
+
+    static func pageHostsForTesting(_ url: URL) -> [String] {
+        pageHosts(for: url)
+    }
 #endif
 
     /// Search any text for .m3u8 URLs in JS object patterns.
@@ -238,13 +256,31 @@ struct LuluStreamExtractor: VideoSiteExtractor {
     /// Called at download time to avoid stale signed URLs.
     static func refreshHlsUrl(from pageUrl: String, headers: [String: String]? = nil) async throws -> String? {
         guard let url = URL(string: pageUrl) else { return nil }
+        if let refreshed = try? await refreshHlsUrlFromPage(url, headers: headers) {
+            return refreshed
+        }
+
+        // The page URL may point at a host that has since been retired or redirects to an
+        // unreachable canonical host. File codes are shared across the family, so retry the
+        // sibling page hosts before giving up.
+        guard let filecode = try? extractFilecode(from: url) else { return nil }
+        for host in pageHosts(for: url) {
+            let candidate = "https://\(host)/e/\(filecode)"
+            guard candidate != pageUrl, let candidateURL = URL(string: candidate) else { continue }
+            if let refreshed = try? await refreshHlsUrlFromPage(candidateURL, headers: headers) {
+                return refreshed
+            }
+        }
+        return nil
+    }
+
+    private static func refreshHlsUrlFromPage(_ url: URL, headers: [String: String]?) async throws -> String? {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
-        if let headers = headers {
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://\(url.host() ?? "luluvido.com")/", forHTTPHeaderField: "Referer")
+        if let headers {
             for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
-        } else {
-            request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-            request.setValue("https://luluvid.com", forHTTPHeaderField: "Referer")
         }
         let (data, _) = try await URLSession.shared.data(for: request)
         guard let html = String(data: data, encoding: .utf8) else { return nil }
